@@ -95,12 +95,14 @@ function pickNumFrames(duration) {
 //   3. 中间过渡的运动轨迹和节奏指引
 // 不再逐帧 step 列出，避免视频模型误解为多次剪辑或重复渲染
 function buildVideoPrompt(shot) {
-  const action = shot.action || ''
   const scene = shot.scene || ''
   const character = shot.character || ''
-  const emotion = shot.emotion || ''
   const shotType = shot.shotType || '中景'
-  const duration = shot.duration || '15s'
+  const duration = shot.duration || 5
+  const durNum = typeof duration === 'string' ? parseInt(duration) || 5 : duration
+  const environment = shot.environment || ''
+  const segments = Array.isArray(shot.segments) ? shot.segments : []
+
   // 兼容旧数据：如果没有 keyframeCount 则按 complexity+duration 推算
   const count = shot.keyframeCount || pickKeyframeCount(shot.complexity, shot.duration)
   const roles = buildKeyframeRoles(count)
@@ -108,80 +110,98 @@ function buildVideoPrompt(shot) {
   const shotTypeMap = {
     '远景': 'wide shot', '中远景': 'medium wide shot', '中景': 'medium shot',
     '近景': 'close-up shot', '特写': 'extreme close-up', '中近景': 'medium close-up',
+    '俯拍': 'top-down shot', '仰拍': 'low-angle shot', '过肩': 'over-the-shoulder',
   }
   const shotTypeEn = shotTypeMap[shotType] || shotType
 
-  // 收集每个角色对应的帧提示词（用于提取状态描述）
+  // 从帧提示词提取状态（适配新Pavo结构化格式）
   const framePrompts = {}
   roles.forEach(role => {
     framePrompts[role] = shot.frames?.[role]?.prompt || ''
   })
 
-  // 起始状态：从首帧提示词提取核心瞬间
-  const startState = framePrompts.start
-    ? extractActionFromPrompt(framePrompts.start) || `${character}初始状态`
-    : `起始：${character}在${scene}中，${action}`
-  // 结束状态：从尾帧提示词提取
-  const endState = framePrompts.end
-    ? extractActionFromPrompt(framePrompts.end) || `角色完成动作`
-    : `结束：${character}完成${action}`
-  // 转折状态：仅 3 帧模式时有
-  const turnState = framePrompts.turn
-    ? extractActionFromPrompt(framePrompts.turn)
-    : ''
+  const startState = extractActionFromPrompt(framePrompts.start) || `${character}初始状态`
+  const endState = extractActionFromPrompt(framePrompts.end) || `${character}完成动作`
+  const turnState = framePrompts.turn ? extractActionFromPrompt(framePrompts.turn) : ''
 
-  // 运动过渡描述：根据帧数模式给出不同的过渡指引
-  // 不逐帧列出，而是描述"从X到Y"的连续运动
-  let motionTransition
-  if (roles.length === 1) {
-    // I2V 模式：只有首帧，描述一段从首帧状态自然延展的运动
-    motionTransition = `从首帧状态自然延续动作，镜头配合运动节奏，动作完成后回到静止收束`
-  } else if (roles.length === 2) {
-    // FLF2V 模式：首尾帧已知，模型自生成中间过渡
-    motionTransition = `从首帧状态流畅过渡到尾帧状态，中间过程由模型自然生成，保持人物站位一致、动作连贯、无突变剪辑`
-  } else {
-    // FLF2V + 转折：首帧 → 转折点（高潮）→ 尾帧
-    motionTransition = `从首帧状态推进至转折瞬间（${turnState}），再收束到尾帧状态，转折点为动作高潮，前后过渡平滑`
-  }
+  // Pavo时间戳结构：将时长均分为动作节拍
+  const beats = buildTimestampBeats(durNum, startState, turnState, endState, roles.length, segments)
 
-  // 镜头运动按时长
-  const cameraMovement = (duration === '5s' || duration === '8s')
-    ? 'Camera: dynamic tracking, quick establishment, locked-on subject'
-    : 'Camera: smooth tracking with subtle push-in, cinematic framing, locked identity'
+  // 运镜
+  const movement = segments[0]?.movement || '固定'
+  const cameraDesc = buildCameraDesc(movement, shotTypeEn)
 
-  // 节奏按时长（与 timeline 段数对齐：5s=2段, 8s=3段, 10s=3段, 15s=4段）
-  const rhythmDesc = (duration === '5s')
-    ? 'Rhythm: single beat, fast establishment, immediate climax'
-    : (duration === '8s' || duration === '10s')
-    ? 'Rhythm: two beats, build-up then release'
-    : 'Rhythm: three beats, establish → escalate → resolve'
-
+  // 组装Pavo风格视频prompt
   const parts = [
-    'Cinematic 3D Chinese anime style, next-gen rendering, PBR materials, volumetric light, dramatic lighting, masterpiece, best quality, ultra detailed, 8K, 16:9',
-    `[Shot type] ${shotTypeEn}`,
-    `[Scene] ${scene}, cinematic atmosphere, PBR materials, volumetric lighting`,
-    `[Character] ${character}, consistent appearance throughout, ${emotion || 'natural performance'}`,
-    `[Start frame] ${startState}`,
+    `[风格] 3D国风写实电影质感，PBR材质，电影级体积光，16:9宽银幕，8K画质`,
+    `[场景] ${scene}${environment ? '，' + environment : ''}`,
+    `[角色] ${character}——全程保持面部特征、发型、服装一致`,
+    `[景别] ${shotTypeEn}`,
+    `[摄影] ${cameraDesc}`,
+    `[时间线]`,
+    ...beats,
+    `[约束] 动作连贯无跳帧，角色身份全程锁定，无多余角色出现，无画面闪烁`,
   ]
-  if (roles.length >= 3 && turnState) parts.push(`[Turn frame] ${turnState}`)
-  if (roles.length >= 2) parts.push(`[End frame] ${endState}`)
-  parts.push(`[Motion] ${motionTransition}`)
-  parts.push(`[Camera] ${cameraMovement}`)
-  parts.push(`[Rhythm] ${rhythmDesc}`)
   return parts.filter(Boolean).join('\n')
 }
 
-// 从帧图提示词中提取核心动作描述
-// 优先匹配新格式【核心瞬间】，兜底匹配旧格式 Action:
+// 构建时间戳动作节拍
+function buildTimestampBeats(durNum, startState, turnState, endState, frameCount, segments) {
+  const beats = []
+  if (frameCount === 1) {
+    // 单帧模式：从首帧状态自然延展
+    beats.push(`0-${durNum}s: ${startState}，动作自然延展至静止收束`)
+  } else if (frameCount === 2) {
+    // 双帧模式：首→尾
+    const mid = Math.round(durNum / 2)
+    beats.push(`0-${mid}s: ${startState}，动作启动并加速`)
+    beats.push(`${mid}-${durNum}s: 动作过渡至${endState}，减速收束定格`)
+  } else {
+    // 三帧模式：首→转折→尾
+    const t1 = Math.round(durNum / 3)
+    const t2 = Math.round(durNum * 2 / 3)
+    beats.push(`0-${t1}s: ${startState}，蓄力启动`)
+    beats.push(`${t1}-${t2}s: ${turnState || '动作推进至高潮转折点'}，速度达到峰值`)
+    beats.push(`${t2}-${durNum}s: 从转折收束至${endState}，减速定格`)
+  }
+  // 如果有segments中的action描述，补充细节
+  if (segments.length > 0 && segments[0]?.action) {
+    beats.push(`[动作细节] ${segments.map(s => s.action).filter(Boolean).join('；')}`)
+  }
+  return beats
+}
+
+// 运镜描述
+function buildCameraDesc(movement, shotTypeEn) {
+  const moveMap = {
+    '推': 'slow push-in toward subject',
+    '拉': 'gradual pull-back revealing environment',
+    '摇': 'smooth pan following subject',
+    '移': 'lateral tracking shot',
+    '跟': 'dynamic tracking locked on subject',
+    '升': 'crane up revealing scale',
+    '降': 'crane down to eye level',
+    '固定': 'static locked-off camera',
+  }
+  const moveEn = moveMap[movement] || `smooth cinematic ${movement}`
+  return `${moveEn}, ${shotTypeEn}, cinematic framing, identity-locked`
+}
+
+// 从帧图提示词中提取核心动作描述（适配Pavo结构化格式）
 function extractActionFromPrompt(prompt) {
   if (!prompt) return ''
-  // 新格式：【核心瞬间】\nxxx\n
-  const m1 = prompt.match(/【核心瞬间】\s*\n?\s*([^\n]+)/)
+  // Pavo新格式：【画面内容】\nxxx
+  const m1 = prompt.match(/【画面内容】\s*\n?\s*([^\n【]+)/)
   if (m1) return m1[1].trim()
-  // 旧格式：Action: xxx
-  const m2 = prompt.match(/Action:\s*(.+?)(\n|$)/i)
+  // 兼容旧格式：【核心瞬间】
+  const m2 = prompt.match(/【核心瞬间】\s*\n?\s*([^\n]+)/)
   if (m2) return m2[1].trim()
-  return ''
+  // 兼容更旧格式：Action: xxx
+  const m3 = prompt.match(/Action:\s*(.+?)(\n|$)/i)
+  if (m3) return m3[1].trim()
+  // 兜底：取第一行非【】开头的内容
+  const lines = prompt.split('\n').filter(l => l.trim() && !l.startsWith('【'))
+  return lines.length > 0 ? lines[0].trim().slice(0, 80) : ''
 }
 
 export default function VideoGeneration({ currentProject, onNavigate }) {

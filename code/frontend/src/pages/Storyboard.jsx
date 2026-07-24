@@ -603,10 +603,10 @@ function buildFramePrompt(shot, role, index, total, hasRefImages = false, refLab
 
   // --no 其他角色 豁免：精准列出本镜头匹配到的所有 @角色名，避免次要角色被丢掉
   const negChars = matchedChars.length > 0
-    ? '其他角色（除 ' + matchedChars.map(c => '@' + c.name).join(' ') + ' 外）'
-    : '其他角色'
-  S.push('【禁止内容】')
-  S.push(`--no 模糊，低质，变形，多指，肢体扭曲，透视错误，现代元素，过曝，死黑，${negChars}，对称构图，镜头畸变，光斑杂乱`)
+    ? '多余角色（除 ' + matchedChars.map(c => '@' + c.name).join(' ') + ' 外）'
+    : '多余角色'
+  S.push('【排除项】')
+  S.push(`--no 模糊，低质，变形，多指(6指/4指)，肢体扭曲，肢体融合，面部融合，透视错误，过曝，死黑，${negChars}，对称构图，镜头畸变，光斑杂乱，浮空物体，纹理接缝，重复背景图案，背景扭曲，不自然反射，凭空添加物品`)
 
   return S.join('\n')
 }
@@ -1882,7 +1882,7 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
    *                  → 若任一道不通过：把 defectNotes 喂给 regenerate-keyframes 触发 fixer
    */
   const generateKeyframesForOneShot = async (shot, initialDefectNotes) => {
-    const refImages = collectRefImagesForShot(shot)
+    const { refs: refImages, matchedCharacters, matchedScenes, matchedProps } = collectRefImagesForShot(shot)
     const library = parseLibraryWithFallback(currentProject)
     let attempt = 0
     let defectNotes = initialDefectNotes
@@ -1915,20 +1915,53 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
           continue
         }
 
-        // 两道门都通过，返回结果
-        return { ...shot, frames: buildFramesFromPrompts(keyframes, shot) }
+        // 两道门都通过 → 硬注入参考图映射（前端强制拼入，不依赖AI输出）
+        const injected = injectRefBlockIntoKeyframes(keyframes, matchedCharacters, matchedScenes, matchedProps)
+        return { ...shot, frames: buildFramesFromPrompts(injected, shot) }
       } catch (e) {
         console.error('Generate keyframes for shot', shot.id, 'attempt', attempt, 'failed:', e)
         break
       }
     }
-    // 兜底：使用最后一轮结果
-    return {
-      ...shot,
-      frames: keyframes && keyframes.length > 0
-        ? buildFramesFromPrompts(keyframes, shot)
-        : buildFramesFromPrompts([{ role: 'start', label: '起势', prompt: '（AI 生成失败，请手动补充）' }], shot)
-    }
+    // 兜底：使用最后一轮结果（同样硬注入参考图）
+    const finalFrames = keyframes && keyframes.length > 0
+      ? injectRefBlockIntoKeyframes(keyframes, matchedCharacters, matchedScenes, matchedProps)
+      : [{ role: 'start', label: '起势', prompt: '（AI 生成失败，请手动补充）' }]
+    return { ...shot, frames: buildFramesFromPrompts(finalFrames, shot) }
+  }
+
+  /**
+   * 前端硬注入参考图映射块到每帧prompt头部
+   * 解决AI生成时遗漏/错误引用参考图的问题——由前端根据实际匹配结果强制拼入
+   */
+  const injectRefBlockIntoKeyframes = (keyframes, matchedChars, matchedScenes, matchedProps) => {
+    const hasRefs = (matchedChars?.length > 0) || (matchedScenes?.length > 0) || (matchedProps?.length > 0)
+    if (!hasRefs) return keyframes
+
+    // 构建参考图块
+    const refLines = ['【参考图】']
+    let idx = 1
+    ;(matchedChars || []).forEach(c => {
+      refLines.push(`图${idx}：@${c.name}——身份锚点，保持面部特征、发型、服装完全一致，表情随本帧情绪变化`)
+      idx++
+    })
+    ;(matchedScenes || []).forEach(s => {
+      refLines.push(`图${idx}：${s.name}——空间锚点，保持建筑结构、空间布局一致，光影随本帧情境变化`)
+      idx++
+    })
+    ;(matchedProps || []).forEach(p => {
+      refLines.push(`图${idx}：${p.name}——道具锚点，保持造型、材质一致`)
+      idx++
+    })
+    const refBlock = refLines.join('\n')
+
+    // 注入到每帧prompt头部（如果AI已输出参考图块则替换，否则前置）
+    return keyframes.map(kf => {
+      let prompt = kf.prompt || ''
+      // 移除AI可能自行生成的参考图块（避免重复）
+      prompt = prompt.replace(/【参考图】[\s\S]*?(?=【|$)/, '').trim()
+      return { ...kf, prompt: refBlock + '\n' + prompt }
+    })
   }
 
   /**
@@ -2007,20 +2040,17 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
   const collectRefImagesForShot = (shot) => {
     const library = parseLibraryWithFallback(currentProject)
     if (!library) return []
+    // 复用 findAssetRefsForShot 的模糊匹配逻辑，解决精确匹配(===)导致参考图缺失的问题
+    const { refImages: urls, refLabels: labels, matchedCharacters, matchedScenes, matchedProps } = findAssetRefsForShot(shot, library)
     const refs = []
-    const characters = (shot.character || '').split(/[、，,]/).map(s => s.trim()).filter(Boolean)
-    characters.forEach((name) => {
-      const c = library.characters?.find(x => x.name === name)
-      if (c?.imageUrl) refs.push({ type: 'identity', label: name, url: c.imageUrl })
+    labels.forEach((label, i) => {
+      const url = urls[i]
+      if (!url) return
+      if (label.startsWith('角色:')) refs.push({ type: 'identity', label: label.replace('角色:', ''), url })
+      else if (label.startsWith('场景:')) refs.push({ type: 'environment', label: label.replace('场景:', ''), url })
+      else if (label.startsWith('道具:')) refs.push({ type: 'prop', label: label.replace('道具:', ''), url })
     })
-    const scene = library.scenes?.find(s => s.name === shot.scene)
-    if (scene?.imageUrl) refs.push({ type: 'environment', label: shot.scene, url: scene.imageUrl })
-    const props = (shot.props || '').split(/[、，,]/).map(s => s.trim()).filter(Boolean)
-    props.forEach((name) => {
-      const p = library.props?.find(x => x.name === name)
-      if (p?.imageUrl) refs.push({ type: 'prop', label: name, url: p.imageUrl })
-    })
-    return refs
+    return { refs, matchedCharacters, matchedScenes, matchedProps }
   }
 
   // 二次生成：基于 seedance-20 导演思维评估并优化分镜
@@ -2317,9 +2347,12 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       for (const role of roles) {
         const frame = shot.frames?.[role]
         if (frame?.url || frame?.sharedFrom) continue
-        const { matchedCharacters, matchedScenes, matchedProps, refLabels, refImages, hasRef } = findAssetRefsForShot(shot, library)
+        const { matchedCharacters, matchedScenes, matchedProps, refLabels, refImages } = findAssetRefsForShot(shot, library)
         const hasRefImages = matchedCharacters.some(c => c.imageUrl) || matchedScenes.some(s => s.imageUrl)
-        const prompt = buildFramePrompt(shot, role, roles.indexOf(role), roles.length, hasRefImages, refLabels, matchedCharacters, matchedScenes, matchedProps)
+        // 优先使用AI已生成的Pavo结构化prompt（含硬注入参考图），否则回退到手动构建
+        const prompt = (frame?.prompt && frame.prompt.trim())
+          ? frame.prompt
+          : buildFramePrompt(shot, role, roles.indexOf(role), roles.length, hasRefImages, refLabels, matchedCharacters, matchedScenes, matchedProps)
         const refImgs = []
         const refLbls = []
         matchedCharacters.filter(c => c.imageUrl).forEach(c => {
@@ -2329,6 +2362,10 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
         matchedScenes.filter(s => s.imageUrl).forEach(s => {
           refImgs.push(s.imageUrl)
           refLbls.push('场景:' + s.name)
+        })
+        matchedProps.filter(p => p.imageUrl).forEach(p => {
+          refImgs.push(p.imageUrl)
+          refLbls.push('道具:' + p.name)
         })
         jobs.push({
           label: `镜头${shotIndex + 1}-${ROLE_META[role]?.label || role}`,
