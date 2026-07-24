@@ -1,0 +1,48 @@
+
+package com.comicdrama.workflow.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import com.comicdrama.workflow.config.MediaConfig.MediaDirs;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.Arrays;
+
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+
+    @Autowired
+    private MediaDirs mediaDirs;
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        // 映射 /media/uploads/** 到项目内媒体目录（由 MediaConfig 相对 jar 位置解析，可移植、不依赖工作目录）
+        String uploadsPath = mediaDirs.getUploads().toAbsolutePath().toString();
+        registry.addResourceHandler("/media/uploads/**")
+                .addResourceLocations("file:" + uploadsPath + "/");
+
+        // 映射 /media/merged/**
+        String mergedPath = mediaDirs.getMerged().toAbsolutePath().toString();
+        registry.addResourceHandler("/media/merged/**")
+                .addResourceLocations("file:" + mergedPath + "/");
+    }
+
+    @Bean
+    public CorsFilter corsFilter() {
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowCredentials(true);
+        config.setAllowedOriginPatterns(Arrays.asList("http://localhost:5173", "http://localhost:5175", "http://localhost:3000", "http://localhost:*"));
+        config.setAllowedHeaders(Arrays.asList("*"));
+        config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setExposedHeaders(Arrays.asList("*"));
+        
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+        return new CorsFilter(source);
+    }
+}

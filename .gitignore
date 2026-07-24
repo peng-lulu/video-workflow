@@ -1,0 +1,48 @@
+# Java build
+code/backend/target/
+*.class
+*.jar
+
+# Node
+code/frontend/node_modules/
+code/frontend/dist/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Secrets
+code/backend/src/main/resources/application.yml
+
+# Logs
+*.log
+*.log.err
+logs/
+
+# Vite temp
+*.timestamp-*.mjs
+
+# Temp scripts (not part of the app)
+*.py
+*.bat
+temp_*.js
+check_*.js
+test_*.js
+monitor_setup.js
+pavo_run.py
+sync_pavo.bat
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Pavo research files
+pavo_raw.json
+pavo_clean.txt
+pavo_text.txt
+pavo-ai-agent/
+
+# Outputs
+outputs/
+media/

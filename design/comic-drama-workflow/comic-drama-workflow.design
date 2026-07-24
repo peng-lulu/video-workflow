@@ -1,0 +1,332 @@
+{
+  "data": [
+    {
+      "id": "page-home",
+      "title": "首页",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1751548800000,
+      "canvasData": {
+        "x": 0,
+        "y": 461,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/home.html",
+        "interactions": [
+          {
+            "domId": "cta-start",
+            "targetPageId": "page-workspace",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-workspace",
+            "targetPageId": "page-workspace",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-story",
+            "targetPageId": "page-story-creation",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-asset",
+            "targetPageId": "page-asset-extraction",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-storyboard",
+            "targetPageId": "page-storyboard",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-video",
+            "targetPageId": "page-video-generation",
+            "hideEdge": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "page-workspace",
+      "title": "工作台",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1751548800000,
+      "canvasData": {
+        "x": 620,
+        "y": 461,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/workspace.html",
+        "interactions": [
+          {
+            "domId": "nav-home",
+            "targetPageId": "page-home",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-story",
+            "targetPageId": "page-story-creation",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-asset",
+            "targetPageId": "page-asset-extraction",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-storyboard",
+            "targetPageId": "page-storyboard",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-video",
+            "targetPageId": "page-video-generation",
+            "hideEdge": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "page-story-creation",
+      "title": "故事创作",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1751548800000,
+      "canvasData": {
+        "x": 0,
+        "y": 0,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/story-creation.html",
+        "interactions": [
+          {
+            "domId": "btn-next-layer",
+            "targetPageId": "page-asset-extraction"
+          },
+          {
+            "domId": "btn-back-workspace",
+            "targetPageId": "page-workspace",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-home",
+            "targetPageId": "page-home",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-workspace",
+            "targetPageId": "page-workspace",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-asset",
+            "targetPageId": "page-asset-extraction",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-storyboard",
+            "targetPageId": "page-storyboard",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-video",
+            "targetPageId": "page-video-generation",
+            "hideEdge": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "page-asset-extraction",
+      "title": "素材提取",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1751548800000,
+      "canvasData": {
+        "x": 620,
+        "y": 0,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/asset-extraction.html",
+        "interactions": [
+          {
+            "domId": "nav-home",
+            "targetPageId": "page-home",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-workspace",
+            "targetPageId": "page-workspace",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-story",
+            "targetPageId": "page-story-creation",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-storyboard",
+            "targetPageId": "page-storyboard",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-video",
+            "targetPageId": "page-video-generation",
+            "hideEdge": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "page-storyboard",
+      "title": "分镜制作",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1751548800000,
+      "canvasData": {
+        "x": 1240,
+        "y": 461,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/storyboard.html",
+        "interactions": [
+          {
+            "domId": "nav-home",
+            "targetPageId": "page-home",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-workspace",
+            "targetPageId": "page-workspace",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-story",
+            "targetPageId": "page-story-creation",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-asset",
+            "targetPageId": "page-asset-extraction",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-video",
+            "targetPageId": "page-video-generation",
+            "hideEdge": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "page-video-generation",
+      "title": "视频生成",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1751548800000,
+      "canvasData": {
+        "x": 1860,
+        "y": 461,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/video-generation.html",
+        "interactions": [
+          {
+            "domId": "nav-home",
+            "targetPageId": "page-home",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-workspace",
+            "targetPageId": "page-workspace",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-story",
+            "targetPageId": "page-story-creation",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-asset",
+            "targetPageId": "page-asset-extraction",
+            "hideEdge": true
+          },
+          {
+            "domId": "nav-storyboard",
+            "targetPageId": "page-storyboard",
+            "hideEdge": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "image-001",
+      "title": "首页主视觉",
+      "type": "image",
+      "version": 1,
+      "createdAt": 1751548800000,
+      "canvasData": {
+        "x": 0,
+        "y": 1159
+      },
+      "devMetadata": {
+        "imageSrc": "assets/hero-home.jpg"
+      }
+    },
+    {
+      "id": "image-002",
+      "title": "工作台功能展示",
+      "type": "image",
+      "version": 1,
+      "createdAt": 1751548800000,
+      "canvasData": {
+        "x": 620,
+        "y": 1159
+      },
+      "devMetadata": {
+        "imageSrc": "assets/feature-workspace.jpg"
+      }
+    },
+    {
+      "id": "image-003",
+      "title": "故事创作场景",
+      "type": "image",
+      "version": 1,
+      "createdAt": 1751548800000,
+      "canvasData": {
+        "x": 1240,
+        "y": 1159
+      },
+      "devMetadata": {
+        "imageSrc": "assets/feature-story.jpg"
+      }
+    },
+    {
+      "id": "image-004",
+      "title": "视频生成场景",
+      "type": "image",
+      "version": 1,
+      "createdAt": 1751548800000,
+      "canvasData": {
+        "x": 1860,
+        "y": 1159
+      },
+      "devMetadata": {
+        "imageSrc": "assets/feature-video.jpg"
+      }
+    }
+  ],
+  "config": {
+    "autoLayout": true,
+    "deviceType": "desktop",
+    "projectName": "AI漫剧视频制作平台",
+    "designLibrary": null
+  }
+}

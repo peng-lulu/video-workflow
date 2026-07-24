@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>故事创作</title>
+    <style id="theme-vars">
+/* ========================================
+   Brand CSS — Comic Drama Workflow Platform
+   Dark Sci-Fi Cinematic Style
+   ======================================== */
+
+:root {
+  /* --- Color System --- */
+  --color-primary: #6366f1;
+  --color-primary-hover: #818cf8;
+  --color-primary-muted: rgba(99, 102, 241, 0.15);
+  --color-primary-glow: rgba(99, 102, 241, 0.3);
+
+  /* Backgrounds */
+  --color-bg-page: #0a0a0f;
+  --color-bg-elevated: #111118;
+  --color-bg-surface: #1a1a25;
+  --color-bg-surface-hover: #22222e;
+  --color-bg-overlay: rgba(10, 10, 15, 0.85);
+
+  /* Text */
+  --color-text-primary: #e8e8f0;
+  --color-text-secondary: #9898b0;
+  --color-text-muted: #5a5a72;
+  --color-text-accent: #a5b4fc;
+  --color-text-inverse: #0a0a0f;
+
+  /* Borders */
+  --color-border-default: rgba(99, 102, 241, 0.12);
+  --color-border-hover: rgba(99, 102, 241, 0.25);
+  --color-border-active: rgba(99, 102, 241, 0.5);
+
+  /* State Colors */
+  --state-success: #22c55e;
+  --state-warning: #f59e0b;
+  --state-error: #ef4444;
+  --state-info: #6366f1;
+
+  /* Gradients */
+  --gradient-hero: linear-gradient(135deg, #0a0a0f 0%, #1a1035 50%, #0a0a0f 100%);
+  --gradient-surface: linear-gradient(180deg, #1a1a25 0%, #111118 100%);
+  --gradient-accent: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --gradient-card: linear-gradient(135deg, rgba(99, 102, 241, 0.05) 0%, rgba(139, 92, 246, 0.08) 100%);
+
+  /* --- Typography --- */
+  --font-display: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+  /* Type Scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.25rem;
+  --text-5xl: 3rem;
+  --text-6xl: 3.75rem;
+
+  /* Line Heights */
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-normal: 1.6;
+  --leading-relaxed: 1.75;
+
+  /* Font Weights */
+  --font-light: 300;
+  --font-normal: 400;
+  --font-medium: 500;
+  --font-semibold: 600;
+  --font-bold: 700;
+
+  /* Letter Spacing */
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.05em;
+  --tracking-wider: 0.1em;
+
+  /* --- Spacing --- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+  --space-32: 8rem;
+
+  /* --- Radius --- */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  /* --- Shadows (border-first, minimal shadow) --- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.4);
+  --shadow-glow: 0 0 20px rgba(99, 102, 241, 0.15);
+
+  /* --- Transitions --- */
+  --transition-fast: 150ms ease;
+  --transition-base: 250ms ease;
+  --transition-slow: 400ms ease;
+
+  /* --- Z-Index Scale --- */
+  --z-base: 0;
+  --z-above: 10;
+  --z-sticky: 100;
+  --z-overlay: 200;
+  --z-modal: 300;
+  --z-toast: 400;
+}
+
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style type="text/tailwindcss">
+  @theme inline {
+    --color-primary: var(--color-primary);
+  }
+  @layer base {
+    body { background: var(--color-background); color: var(--color-text-primary); }
+    td, th { @apply break-words; word-break: break-all; word-break: auto-phrase; }
+    th { @apply whitespace-nowrap; }
+  }
+    </style>
+    <style>
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      [data-icon] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        background-color: currentColor;
+      }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased">
+    <main>
+        <!-- Top Navigation -->
+        <nav class="w-full sticky top-0 z-[var(--z-sticky)] border-b" style="background:var(--color-bg-elevated); border-color:var(--color-border-default);">
+            <div class="max-w-[1280px] mx-auto px-6 lg:px-8 flex items-center justify-between h-16">
+                <a href="#" class="flex items-center gap-2 text-lg font-semibold whitespace-nowrap" style="color:var(--color-text-primary);">
+                    <i data-lucide="clapperboard" class="w-5 h-5" style="color:var(--color-primary);"></i>
+                    漫剧工厂
+                </a>
+                <div class="flex items-center gap-1">
+                    <a href="#" class="px-3 py-2 text-sm rounded-lg whitespace-nowrap transition-colors duration-150 hover:opacity-80" style="color:var(--color-text-secondary);" data-nav-key="nav-home" data-dom-id="nav-home">首页</a>
+                    <a href="#" class="px-3 py-2 text-sm rounded-lg whitespace-nowrap transition-colors duration-150 hover:opacity-80" style="color:var(--color-text-secondary);" data-nav-key="nav-workspace" data-dom-id="nav-workspace">工作台</a>
+                    <a href="#" class="px-3 py-2 text-sm rounded-lg whitespace-nowrap font-medium" style="color:var(--color-primary); background:var(--color-primary-muted);" data-nav-key="nav-story" data-dom-id="nav-story">故事创作</a>
+                    <a href="#" class="px-3 py-2 text-sm rounded-lg whitespace-nowrap transition-colors duration-150 hover:opacity-80" style="color:var(--color-text-secondary);" data-nav-key="nav-asset" data-dom-id="nav-asset">素材提取</a>
+                    <a href="#" class="px-3 py-2 text-sm rounded-lg whitespace-nowrap transition-colors duration-150 hover:opacity-80" style="color:var(--color-text-secondary);" data-nav-key="nav-storyboard" data-dom-id="nav-storyboard">分镜制作</a>
+                    <a href="#" class="px-3 py-2 text-sm rounded-lg whitespace-nowrap transition-colors duration-150 hover:opacity-80" style="color:var(--color-text-secondary);" data-nav-key="nav-video" data-dom-id="nav-video">视频生成</a>
+                </div>
+            </div>
+        </nav>
+
+        <!-- 4-Step Progress Stepper -->
+        <div class="w-full border-b" style="background:var(--color-bg-page); border-color:var(--color-border-default);">
+            <div class="max-w-[1280px] mx-auto px-6 lg:px-8 py-5">
+                <div class="flex items-center gap-0">
+                    <!-- Step 1: Completed -->
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-semibold" style="background:var(--color-primary-muted); color:var(--color-primary); box-shadow:0 0 12px var(--color-primary-glow);">
+                            <i data-lucide="check" class="w-4 h-4"></i>
+                        </div>
+                        <span class="text-sm font-medium whitespace-nowrap" style="color:var(--color-primary);">选定题材</span>
+                    </div>
+                    <div class="flex-1 h-px mx-3" style="background:var(--color-primary); opacity:0.4;"></div>
+                    <!-- Step 2: Completed -->
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-semibold" style="background:var(--color-primary-muted); color:var(--color-primary); box-shadow:0 0 12px var(--color-primary-glow);">
+                            <i data-lucide="check" class="w-4 h-4"></i>
+                        </div>
+                        <span class="text-sm font-medium whitespace-nowrap" style="color:var(--color-primary);">定制配置</span>
+                    </div>
+                    <div class="flex-1 h-px mx-3" style="background:var(--color-text-muted);"></div>
+                    <!-- Step 3: Active (pulsing) -->
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-semibold stepper-active" style="background:var(--color-primary); color:var(--color-text-inverse);">
+                            3
+                        </div>
+                        <span class="text-sm font-semibold whitespace-nowrap" style="color:var(--color-text-primary);">输出框架</span>
+                    </div>
+                    <div class="flex-1 h-px mx-3" style="background:var(--color-text-muted);"></div>
+                    <!-- Step 4: Dimmed -->
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-semibold" style="background:var(--color-bg-surface); color:var(--color-text-muted); border:1px solid var(--color-border-default);">
+                            4
+                        </div>
+                        <span class="text-sm whitespace-nowrap" style="color:var(--color-text-muted);">创作正文</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Split Layout -->
+        <div class="max-w-[1280px] mx-auto px-6 lg:px-8 py-6">
+            <div class="flex flex-col lg:flex-row gap-6">
+
+                <!-- Left Panel - Configuration (60%) -->
+                <div class="lg:w-[60%] flex flex-col gap-6">
+
+                    <!-- Section: 题材配置 -->
+                    <section>
+                        <h2 class="text-xl font-semibold mb-4 whitespace-nowrap" style="color:var(--color-text-primary);">题材配置</h2>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                            <!-- Card: 主角进入方式 -->
+                            <div class="rounded-lg p-4 border transition-colors duration-150 cursor-pointer hover:border-opacity-60" style="background:var(--color-bg-surface); border-color:var(--color-primary);" data-dom-id="card-entry-mode">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <i data-lucide="rotate-ccw" class="w-4 h-4" style="color:var(--color-primary);"></i>
+                                    <span class="text-xs font-medium whitespace-nowrap" style="color:var(--color-text-muted);">主角进入方式</span>
+                                </div>
+                                <p class="text-sm font-semibold" style="color:var(--color-text-primary);">重生回溯</p>
+                            </div>
+                            <!-- Card: 金手指类型 -->
+                            <div class="rounded-lg p-4 border transition-colors duration-150 cursor-pointer hover:border-opacity-60" style="background:var(--color-bg-surface); border-color:var(--color-primary);" data-dom-id="card-cheat-type">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <i data-lucide="flame" class="w-4 h-4" style="color:var(--color-primary);"></i>
+                                    <span class="text-xs font-medium whitespace-nowrap" style="color:var(--color-text-muted);">金手指类型</span>
+                                </div>
+                                <p class="text-sm font-semibold" style="color:var(--color-text-primary);">血脉系</p>
+                            </div>
+                            <!-- Card: 核心爽点 -->
+                            <div class="rounded-lg p-4 border transition-colors duration-150 cursor-pointer hover:border-opacity-60" style="background:var(--color-bg-surface); border-color:var(--color-primary);" data-dom-id="card-hook">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <i data-lucide="search" class="w-4 h-4" style="color:var(--color-primary);"></i>
+                                    <span class="text-xs font-medium whitespace-nowrap" style="color:var(--color-text-muted);">核心爽点</span>
+                                </div>
+                                <p class="text-sm font-semibold" style="color:var(--color-text-primary);">解谜探秘</p>
+                            </div>
+                            <!-- Card: 故事基调 -->
+                            <div class="rounded-lg p-4 border transition-colors duration-150 cursor-pointer hover:border-opacity-60" style="background:var(--color-bg-surface); border-color:var(--color-primary);" data-dom-id="card-tone">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <i data-lucide="swords" class="w-4 h-4" style="color:var(--color-primary);"></i>
+                                    <span class="text-xs font-medium whitespace-nowrap" style="color:var(--color-text-muted);">故事基调</span>
+                                </div>
+                                <p class="text-sm font-semibold" style="color:var(--color-text-primary);">热血燃向</p>
+                            </div>
+                            <!-- Card: 主角性别 -->
+                            <div class="rounded-lg p-4 border transition-colors duration-150 cursor-pointer hover:border-opacity-60" style="background:var(--color-bg-surface); border-color:var(--color-primary);" data-dom-id="card-gender">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <i data-lucide="user" class="w-4 h-4" style="color:var(--color-primary);"></i>
+                                    <span class="text-xs font-medium whitespace-nowrap" style="color:var(--color-text-muted);">主角性别</span>
+                                </div>
+                                <p class="text-sm font-semibold" style="color:var(--color-text-primary);">无CP</p>
+                            </div>
+                            <!-- Card: 篇幅类型 -->
+                            <div class="rounded-lg p-4 border transition-colors duration-150 cursor-pointer hover:border-opacity-60" style="background:var(--color-bg-surface); border-color:var(--color-primary);" data-dom-id="card-length">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <i data-lucide="book-open" class="w-4 h-4" style="color:var(--color-primary);"></i>
+                                    <span class="text-xs font-medium whitespace-nowrap" style="color:var(--color-text-muted);">篇幅类型</span>
+                                </div>
+                                <p class="text-sm font-semibold" style="color:var(--color-text-primary);">短篇30章内</p>
+                            </div>
+                            <!-- Card: 补充设定 -->
+                            <div class="rounded-lg p-4 border transition-colors duration-150 cursor-pointer hover:border-opacity-60" style="background:var(--color-bg-surface); border-color:var(--color-border-default);" data-dom-id="card-custom">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <i data-lucide="settings" class="w-4 h-4" style="color:var(--color-text-muted);"></i>
+                                    <span class="text-xs font-medium whitespace-nowrap" style="color:var(--color-text-muted);">补充设定</span>
+                                </div>
+                                <p class="text-sm font-semibold" style="color:var(--color-text-secondary);">自定义</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Section: 全案框架预览 (Collapsed Accordion) -->
+                    <section>
+                        <button class="w-full flex items-center justify-between rounded-lg p-4 border transition-colors duration-150 cursor-pointer" style="background:var(--color-bg-surface); border-color:var(--color-border-default);" data-dom-id="accordion-framework" aria-expanded="false" aria-controls="framework-content">
+                            <div class="flex items-center gap-3">
+                                <i data-lucide="layers" class="w-4 h-4" style="color:var(--color-primary);"></i>
+                                <span class="text-sm font-semibold whitespace-nowrap" style="color:var(--color-text-primary);">全案框架预览</span>
+                                <span class="text-xs px-2 py-0.5 rounded whitespace-nowrap" style="background:var(--color-primary-muted); color:var(--color-primary);">8个模块</span>
+                            </div>
+                            <i data-lucide="chevron-down" class="w-4 h-4 transition-transform duration-150" style="color:var(--color-text-muted);"></i>
+                        </button>
+                        <div id="framework-content" class="hidden mt-2 rounded-lg border" style="background:var(--color-bg-surface); border-color:var(--color-border-default);">
+                            <div class="p-4 space-y-2">
+                                <div class="flex items-center gap-3 py-2 border-b" style="border-color:var(--color-border-default);">
+                                    <span class="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold flex-shrink-0" style="background:var(--color-primary-muted); color:var(--color-primary);">1</span>
+                                    <span class="text-sm whitespace-nowrap" style="color:var(--color-text-secondary);">世界观与背景设定</span>
+                                </div>
+                                <div class="flex items-center gap-3 py-2 border-b" style="border-color:var(--color-border-default);">
+                                    <span class="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold flex-shrink-0" style="background:var(--color-primary-muted); color:var(--color-primary);">2</span>
+                                    <span class="text-sm whitespace-nowrap" style="color:var(--color-text-secondary);">主要角色档案</span>
+                                </div>
+                                <div class="flex items-center gap-3 py-2 border-b" style="border-color:var(--color-border-default);">
+                                    <span class="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold flex-shrink-0" style="background:var(--color-primary-muted); color:var(--color-primary);">3</span>
+                                    <span class="text-sm whitespace-nowrap" style="color:var(--color-text-secondary);">核心冲突与主线</span>
+                                </div>
+                                <div class="flex items-center gap-3 py-2 border-b" style="border-color:var(--color-border-default);">
+                                    <span class="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold flex-shrink-0" style="background:var(--color-primary-muted); color:var(--color-primary);">4</span>
+                                    <span class="text-sm whitespace-nowrap" style="color:var(--color-text-secondary);">爽点节奏分布</span>
+                                </div>
+                                <div class="flex items-center gap-3 py-2 border-b" style="border-color:var(--color-border-default);">
+                                    <span class="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold flex-shrink-0" style="background:var(--color-primary-muted); color:var(--color-primary);">5</span>
+                                    <span class="text-sm whitespace-nowrap" style="color:var(--color-text-secondary);">章节大纲规划</span>
+                                </div>
+                                <div class="flex items-center gap-3 py-2 border-b" style="border-color:var(--color-border-default);">
+                                    <span class="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold flex-shrink-0" style="background:var(--color-primary-muted); color:var(--color-primary);">6</span>
+                                    <span class="text-sm whitespace-nowrap" style="color:var(--color-text-secondary);">情感线与伏笔</span>
+                                </div>
+                                <div class="flex items-center gap-3 py-2 border-b" style="border-color:var(--color-border-default);">
+                                    <span class="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold flex-shrink-0" style="background:var(--color-primary-muted); color:var(--color-primary);">7</span>
+                                    <span class="text-sm whitespace-nowrap" style="color:var(--color-text-secondary);">高潮与结局设计</span>
+                                </div>
+                                <div class="flex items-center gap-3 py-2">
+                                    <span class="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold flex-shrink-0" style="background:var(--color-primary-muted); color:var(--color-primary);">8</span>
+                                    <span class="text-sm whitespace-nowrap" style="color:var(--color-text-secondary);">扩展设定池</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Illustration area -->
+                    <section class="rounded-lg overflow-hidden border" style="border-color:var(--color-border-default);">
+                        <img src="../assets/feature-story.jpg" alt="故事创作工作区示意" class="w-full h-40 object-cover opacity-60">
+                    </section>
+                </div>
+
+                <!-- Right Panel - Output Preview (40%) -->
+                <div class="lg:w-[40%] flex flex-col gap-4">
+                    <h2 class="text-xl font-semibold whitespace-nowrap" style="color:var(--color-text-primary);">创作预览</h2>
+
+                    <!-- Preview Text Area -->
+                    <div class="rounded-lg border flex-1" style="background:var(--color-bg-surface); border-color:var(--color-border-default);">
+                        <div class="p-5 overflow-y-auto" style="max-height:420px;">
+                            <div class="space-y-3" style="font-family:var(--font-mono); font-size:var(--text-sm); line-height:var(--leading-relaxed); color:var(--color-text-secondary);">
+                                <p>睁开眼的时候，沈渊发现自己正躺在一张陌生的硬木床上。</p>
+                                <p>头顶是灰暗的石质天花板，空气中弥漫着潮湿的霉味。他试图动一下手指——指尖传来的是真实的触感，冰凉且沉重。</p>
+                                <p>这不是梦。</p>
+                                <p>记忆像破碎的河流涌入脑海。上一秒他还在实验室里盯着屏幕上那串跳动的数据，下一秒就坠入了这片未知。他低头看向自己的双手——瘦削、苍白，指节上还残留着陈旧的茧痕。</p>
+                                <p>这不是他的手。</p>
+                                <p>门被推开了。一个穿着粗布灰袍的少年探进头来，面容稚嫩却带着一丝谨慎：「沈师兄，长老让你去前堂一趟。测灵大典明天就要开始了。」</p>
+                                <p>沈渊的心跳骤然加速。测灵大典，血脉觉醒……这些词汇像钥匙一样，打开了他从原主记忆中继承的碎片。这具身体的主人，是沈家旁支一个资质平庸的弟子。</p>
+                                <p>而他，带着上一世全部的知识，已经准备好改写一切。</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Word Count -->
+                    <div class="flex items-center justify-between px-1">
+                        <div class="flex items-center gap-4">
+                            <span class="text-xs whitespace-nowrap" style="color:var(--color-text-muted);">当前字数: <span style="color:var(--color-text-accent);">1,247</span></span>
+                            <span class="text-xs whitespace-nowrap" style="color:var(--color-text-muted);">目标: 800-1,000</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <div class="w-2 h-2 rounded-full" style="background:var(--state-success);"></div>
+                            <span class="text-xs whitespace-nowrap" style="color:var(--state-success);">超出预期</span>
+                        </div>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="flex flex-col gap-2">
+                        <button class="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold transition-all duration-150 cursor-pointer hover:translate-y-[-1px]" style="background:var(--color-primary); color:var(--color-text-inverse);" data-dom-id="btn-continue-generate">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i>
+                            <span class="whitespace-nowrap">继续生成</span>
+                        </button>
+                        <div class="flex gap-2">
+                            <button class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-colors duration-150 cursor-pointer hover:opacity-80" style="background:transparent; color:var(--color-text-secondary); border-color:var(--color-border-default);" data-dom-id="btn-export">
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                                <span class="whitespace-nowrap">导出文本</span>
+                            </button>
+                            <button class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-colors duration-150 cursor-pointer hover:opacity-80" style="background:transparent; color:var(--color-text-secondary); border-color:var(--color-border-default);" data-dom-id="btn-next-layer">
+                                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                                <span class="whitespace-nowrap">进入下一层</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Bar -->
+        <footer class="w-full border-t mt-4" style="background:var(--color-bg-elevated); border-color:var(--color-border-default);">
+            <div class="max-w-[1280px] mx-auto px-6 lg:px-8 flex items-center justify-between h-14">
+                <div class="flex items-center gap-3">
+                    <button class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors duration-150 cursor-pointer hover:opacity-80" style="color:var(--color-text-secondary); background:var(--color-bg-surface);" data-dom-id="btn-save-draft">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                        <span class="whitespace-nowrap">保存草稿</span>
+                    </button>
+                    <button class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors duration-150 cursor-pointer hover:opacity-80" style="color:var(--color-text-secondary); background:var(--color-bg-surface);" data-dom-id="btn-reset-config">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        <span class="whitespace-nowrap">重置配置</span>
+                    </button>
+                </div>
+                <button class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors duration-150 cursor-pointer hover:opacity-80" style="color:var(--color-text-secondary);" data-dom-id="btn-back-workspace">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                    <span class="whitespace-nowrap">返回工作台</span>
+                </button>
+            </div>
+        </footer>
+    </main>
+
+    <style>
+        @keyframes stepper-pulse {
+            0%, 100% { box-shadow: 0 0 8px var(--color-primary-glow); }
+            50% { box-shadow: 0 0 20px var(--color-primary-glow), 0 0 32px rgba(99, 102, 241, 0.15); }
+        }
+        .stepper-active {
+            animation: stepper-pulse 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .stepper-active { animation: none; }
+        }
+    </style>
+    <script>lucide.createIcons();</script>
+</body>
+</html>

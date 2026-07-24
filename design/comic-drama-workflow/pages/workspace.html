@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工作台 - 漫剧工厂</title>
+    <style id="theme-vars">
+/* ========================================
+   Brand CSS — Comic Drama Workflow Platform
+   Dark Sci-Fi Cinematic Style
+   ======================================== */
+
+:root {
+  /* --- Color System --- */
+  --color-primary: #6366f1;
+  --color-primary-hover: #818cf8;
+  --color-primary-muted: rgba(99, 102, 241, 0.15);
+  --color-primary-glow: rgba(99, 102, 241, 0.3);
+
+  /* Backgrounds */
+  --color-bg-page: #0a0a0f;
+  --color-bg-elevated: #111118;
+  --color-bg-surface: #1a1a25;
+  --color-bg-surface-hover: #22222e;
+  --color-bg-overlay: rgba(10, 10, 15, 0.85);
+
+  /* Text */
+  --color-text-primary: #e8e8f0;
+  --color-text-secondary: #9898b0;
+  --color-text-muted: #5a5a72;
+  --color-text-accent: #a5b4fc;
+  --color-text-inverse: #0a0a0f;
+
+  /* Borders */
+  --color-border-default: rgba(99, 102, 241, 0.12);
+  --color-border-hover: rgba(99, 102, 241, 0.25);
+  --color-border-active: rgba(99, 102, 241, 0.5);
+
+  /* State Colors */
+  --state-success: #22c55e;
+  --state-warning: #f59e0b;
+  --state-error: #ef4444;
+  --state-info: #6366f1;
+
+  /* Gradients */
+  --gradient-hero: linear-gradient(135deg, #0a0a0f 0%, #1a1035 50%, #0a0a0f 100%);
+  --gradient-surface: linear-gradient(180deg, #1a1a25 0%, #111118 100%);
+  --gradient-accent: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --gradient-card: linear-gradient(135deg, rgba(99, 102, 241, 0.05) 0%, rgba(139, 92, 246, 0.08) 100%);
+
+  /* --- Typography --- */
+  --font-display: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+  /* Type Scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.25rem;
+  --text-5xl: 3rem;
+  --text-6xl: 3.75rem;
+
+  /* Line Heights */
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-normal: 1.6;
+  --leading-relaxed: 1.75;
+
+  /* Font Weights */
+  --font-light: 300;
+  --font-normal: 400;
+  --font-medium: 500;
+  --font-semibold: 600;
+  --font-bold: 700;
+
+  /* Letter Spacing */
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.05em;
+  --tracking-wider: 0.1em;
+
+  /* --- Spacing --- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+  --space-32: 8rem;
+
+  /* --- Radius --- */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  /* --- Shadows (border-first, minimal shadow) --- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.4);
+  --shadow-glow: 0 0 20px rgba(99, 102, 241, 0.15);
+
+  /* --- Transitions --- */
+  --transition-fast: 150ms ease;
+  --transition-base: 250ms ease;
+  --transition-slow: 400ms ease;
+
+  /* --- Z-Index Scale --- */
+  --z-base: 0;
+  --z-above: 10;
+  --z-sticky: 100;
+  --z-overlay: 200;
+  --z-modal: 300;
+  --z-toast: 400;
+}
+
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style type="text/tailwindcss">
+  @theme inline {
+    --color-primary: var(--color-primary);
+  }
+  @layer base {
+    body { background: var(--color-background); color: var(--color-text-primary); }
+    td, th { @apply break-words; word-break: break-all; word-break: auto-phrase; }
+    th { @apply whitespace-nowrap; }
+  }
+    </style>
+    <style>
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      [data-icon] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        background-color: currentColor;
+      }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased">
+    <main style="background: var(--color-bg-page); color: var(--color-text-primary); font-family: var(--font-body);">
+
+      <!-- ========== Top Navigation ========== -->
+      <nav class="w-full sticky top-0 z-sticky" style="background: var(--color-bg-page); border-bottom: 1px solid var(--color-border-default);">
+        <div class="max-w-7xl mx-auto px-6 lg:px-8 flex items-center justify-between h-16">
+          <!-- Logo -->
+          <a href="#" class="flex items-center gap-2 shrink-0" style="color: var(--color-text-primary); text-decoration: none;">
+            <i data-lucide="clapperboard" class="w-5 h-5" style="color: var(--color-primary);"></i>
+            <span class="text-base font-semibold tracking-tight" style="letter-spacing: var(--tracking-tight);">漫剧工厂</span>
+          </a>
+          <!-- Nav links -->
+          <div class="hidden md:flex items-center gap-1">
+            <a href="#" class="px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150" style="color: var(--color-text-muted);"
+               onmouseenter="this.style.color='var(--color-text-primary)';this.style.background='var(--color-bg-surface)'"
+               onmouseleave="this.style.color='var(--color-text-muted)';this.style.background='transparent'" data-dom-id="nav-home">首页</a>
+            <a href="#" class="px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150" style="color: var(--color-text-primary); background: var(--color-bg-surface);" data-dom-id="nav-workspace">工作台</a>
+            <a href="#" class="px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150" style="color: var(--color-text-muted);"
+               onmouseenter="this.style.color='var(--color-text-primary)';this.style.background='var(--color-bg-surface)'"
+               onmouseleave="this.style.color='var(--color-text-muted)';this.style.background='transparent'" data-dom-id="nav-story">故事创作</a>
+            <a href="#" class="px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150" style="color: var(--color-text-muted);"
+               onmouseenter="this.style.color='var(--color-text-primary)';this.style.background='var(--color-bg-surface)'"
+               onmouseleave="this.style.color='var(--color-text-muted)';this.style.background='transparent'" data-dom-id="nav-asset">素材提取</a>
+            <a href="#" class="px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150" style="color: var(--color-text-muted);"
+               onmouseenter="this.style.color='var(--color-text-primary)';this.style.background='var(--color-bg-surface)'"
+               onmouseleave="this.style.color='var(--color-text-muted)';this.style.background='transparent'" data-dom-id="nav-storyboard">分镜制作</a>
+            <a href="#" class="px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150" style="color: var(--color-text-muted);"
+               onmouseenter="this.style.color='var(--color-text-primary)';this.style.background='var(--color-bg-surface)'"
+               onmouseleave="this.style.color='var(--color-text-muted)';this.style.background='transparent'" data-dom-id="nav-video">视频生成</a>
+          </div>
+          <!-- User avatar -->
+          <div class="flex items-center gap-3 shrink-0">
+            <button class="w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-150" style="background: var(--color-bg-surface); color: var(--color-text-secondary);"
+                    onmouseenter="this.style.background='var(--color-bg-surface-hover)'"
+                    onmouseleave="this.style.background='var(--color-bg-surface)'"
+                    aria-label="用户头像">
+              <i data-lucide="user" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <!-- ========== Dashboard Content ========== -->
+      <div class="max-w-7xl mx-auto px-6 lg:px-8 pt-10 pb-16">
+
+        <!-- Dashboard Header -->
+        <section class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-10">
+          <div>
+            <h1 class="text-3xl font-semibold tracking-tight" style="color: var(--color-text-primary); text-wrap: balance; word-break: keep-all; line-height: var(--leading-tight);">我的工作台</h1>
+            <p class="mt-2 text-base" style="color: var(--color-text-secondary); line-height: var(--leading-normal);">管理你的漫剧制作项目</p>
+          </div>
+          <button class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md text-sm font-semibold whitespace-nowrap transition-all duration-150 shrink-0"
+                  style="background: var(--color-primary); color: var(--color-text-inverse);"
+                  onmouseenter="this.style.background='var(--color-primary-hover)';this.style.transform='translateY(-1px)'"
+                  onmouseleave="this.style.background='var(--color-primary)';this.style.transform='translateY(0)'"
+                  onmousedown="this.style.transform='translateY(0)'">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            新建项目
+          </button>
+        </section>
+
+        <!-- Stats Row -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
+          <div class="rounded-md p-5 transition-colors duration-150" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default);"
+               onmouseenter="this.style.borderColor='var(--color-border-hover)'"
+               onmouseleave="this.style.borderColor='var(--color-border-default)'">
+            <p class="text-sm mb-1" style="color: var(--color-text-secondary);">进行中项目</p>
+            <p class="text-3xl font-semibold tabular-nums" style="color: var(--color-text-primary); font-variant-numeric: tabular-nums;">3</p>
+          </div>
+          <div class="rounded-md p-5 transition-colors duration-150" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default);"
+               onmouseenter="this.style.borderColor='var(--color-border-hover)'"
+               onmouseleave="this.style.borderColor='var(--color-border-default)'">
+            <p class="text-sm mb-1" style="color: var(--color-text-secondary);">已完成</p>
+            <p class="text-3xl font-semibold tabular-nums" style="color: var(--color-text-primary); font-variant-numeric: tabular-nums;">12</p>
+          </div>
+          <div class="rounded-md p-5 transition-colors duration-150" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default);"
+               onmouseenter="this.style.borderColor='var(--color-border-hover)'"
+               onmouseleave="this.style.borderColor='var(--color-border-default)'">
+            <p class="text-sm mb-1" style="color: var(--color-text-secondary);">总镜头数</p>
+            <p class="text-3xl font-semibold tabular-nums" style="color: var(--color-text-primary); font-variant-numeric: tabular-nums;">286</p>
+          </div>
+          <div class="rounded-md p-5 transition-colors duration-150" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default);"
+               onmouseenter="this.style.borderColor='var(--color-border-hover)'"
+               onmouseleave="this.style.borderColor='var(--color-border-default)'">
+            <p class="text-sm mb-1" style="color: var(--color-text-secondary);">本月产出</p>
+            <p class="text-3xl font-semibold tabular-nums" style="color: var(--color-text-primary); font-variant-numeric: tabular-nums;">8</p>
+          </div>
+        </section>
+
+        <!-- 4-Layer Workflow Pipeline (Visual Centerpiece) -->
+        <section class="mb-10 rounded-md p-6 lg:p-8" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default);">
+          <h2 class="text-xl font-semibold mb-6 tracking-tight" style="color: var(--color-text-primary); text-wrap: balance; word-break: keep-all;">制作流程管线</h2>
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-0">
+            <!-- Step 1: 故事创作 (completed) -->
+            <div class="flex items-center gap-3 flex-1 rounded-md p-4" style="background: var(--color-primary-muted);">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style="background: var(--color-primary);">
+                <i data-lucide="check" class="w-4 h-4" style="color: var(--color-text-inverse);"></i>
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-medium truncate" style="color: var(--color-text-accent);">故事创作</p>
+                <p class="text-xs" style="color: var(--color-text-muted);">已完成</p>
+              </div>
+            </div>
+            <!-- Connector arrow -->
+            <div class="hidden sm:flex items-center justify-center px-2 shrink-0" style="color: var(--color-primary);">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </div>
+            <div class="sm:hidden flex justify-center" style="color: var(--color-text-muted);">
+              <i data-lucide="chevron-down" class="w-4 h-4"></i>
+            </div>
+            <!-- Step 2: 素材提取 (active) -->
+            <div class="flex items-center gap-3 flex-1 rounded-md p-4" style="background: var(--color-primary-muted); border: 1px solid var(--color-border-active);">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style="background: var(--color-primary); color: var(--color-text-inverse);">
+                <span class="text-xs font-semibold">2</span>
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-medium truncate" style="color: var(--color-text-accent);">素材提取</p>
+                <p class="text-xs" style="color: var(--color-text-muted);">进行中</p>
+              </div>
+            </div>
+            <!-- Connector arrow -->
+            <div class="hidden sm:flex items-center justify-center px-2 shrink-0" style="color: var(--color-text-muted);">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </div>
+            <div class="sm:hidden flex justify-center" style="color: var(--color-text-muted);">
+              <i data-lucide="chevron-down" class="w-4 h-4"></i>
+            </div>
+            <!-- Step 3: 分镜制作 -->
+            <div class="flex items-center gap-3 flex-1 rounded-md p-4" style="background: var(--color-bg-elevated);">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default); color: var(--color-text-muted);">
+                <span class="text-xs font-semibold">3</span>
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-medium truncate" style="color: var(--color-text-secondary);">分镜制作</p>
+                <p class="text-xs" style="color: var(--color-text-muted);">待处理</p>
+              </div>
+            </div>
+            <!-- Connector arrow -->
+            <div class="hidden sm:flex items-center justify-center px-2 shrink-0" style="color: var(--color-text-muted);">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </div>
+            <div class="sm:hidden flex justify-center" style="color: var(--color-text-muted);">
+              <i data-lucide="chevron-down" class="w-4 h-4"></i>
+            </div>
+            <!-- Step 4: 视频生成 -->
+            <div class="flex items-center gap-3 flex-1 rounded-md p-4" style="background: var(--color-bg-elevated);">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default); color: var(--color-text-muted);">
+                <span class="text-xs font-semibold">4</span>
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-medium truncate" style="color: var(--color-text-secondary);">视频生成</p>
+                <p class="text-xs" style="color: var(--color-text-muted);">待处理</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Project List -->
+        <section class="mb-10">
+          <div class="flex items-center justify-between mb-6">
+            <h2 class="text-xl font-semibold tracking-tight" style="color: var(--color-text-primary); text-wrap: balance; word-break: keep-all;">项目列表</h2>
+            <div class="flex items-center gap-2">
+              <button class="inline-flex items-center justify-center px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors duration-150"
+                      style="background: var(--color-primary-muted); color: var(--color-text-accent); border: 1px solid var(--color-border-default);"
+                      onmouseenter="this.style.borderColor='var(--color-border-hover)'"
+                      onmouseleave="this.style.borderColor='var(--color-border-default)'">全部</button>
+              <button class="inline-flex items-center justify-center px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors duration-150"
+                      style="color: var(--color-text-muted);"
+                      onmouseenter="this.style.color='var(--color-text-secondary)';this.style.background='var(--color-bg-surface)'"
+                      onmouseleave="this.style.color='var(--color-text-muted)';this.style.background='transparent'">进行中</button>
+              <button class="inline-flex items-center justify-center px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors duration-150"
+                      style="color: var(--color-text-muted);"
+                      onmouseenter="this.style.color='var(--color-text-secondary)';this.style.background='var(--color-bg-surface)'"
+                      onmouseleave="this.style.color='var(--color-text-muted)';this.style.background='transparent'">已完成</button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-4">
+
+            <!-- Project Card 1: 银瞳 -->
+            <div class="rounded-md p-5 transition-colors duration-150" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default);"
+                 onmouseenter="this.style.borderColor='var(--color-border-hover)'"
+                 onmouseleave="this.style.borderColor='var(--color-border-default)'">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+                <!-- Project info -->
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2 mb-1">
+                    <h3 class="text-base font-semibold truncate" style="color: var(--color-text-primary);">银瞳</h3>
+                    <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap" style="background: var(--color-primary-muted); color: var(--color-text-accent);">进行中</span>
+                  </div>
+                  <p class="text-xs mb-3" style="color: var(--color-text-muted);">更新于 2 小时前</p>
+                  <!-- Mini 4-layer progress bar (soul element) -->
+                  <div class="flex items-center gap-1">
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-primary);"></div>
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-primary);"></div>
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-bg-elevated);"></div>
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-bg-elevated);"></div>
+                  </div>
+                  <div class="flex items-center justify-between mt-1.5">
+                    <span class="text-xs" style="color: var(--color-text-muted);">故事创作</span>
+                    <span class="text-xs" style="color: var(--color-text-muted);">素材提取</span>
+                    <span class="text-xs" style="color: var(--color-text-muted);">分镜制作</span>
+                    <span class="text-xs" style="color: var(--color-text-muted);">视频生成</span>
+                  </div>
+                </div>
+                <!-- Actions -->
+                <div class="flex items-center gap-2 shrink-0 sm:self-start">
+                  <button class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition-all duration-150"
+                          style="background: var(--color-primary); color: var(--color-text-inverse);"
+                          onmouseenter="this.style.background='var(--color-primary-hover)';this.style.transform='translateY(-1px)'"
+                          onmouseleave="this.style.background='var(--color-primary)';this.style.transform='translateY(0)'">
+                    继续
+                  </button>
+                  <button class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors duration-150"
+                          style="color: var(--color-text-secondary); border: 1px solid var(--color-border-default);"
+                          onmouseenter="this.style.borderColor='var(--color-border-hover)';this.style.color='var(--color-text-primary)'"
+                          onmouseleave="this.style.borderColor='var(--color-border-default)';this.style.color='var(--color-text-secondary)'">
+                    查看
+                  </button>
+                  <button class="inline-flex items-center justify-center w-9 h-9 rounded-md transition-colors duration-150"
+                          style="color: var(--color-text-muted);"
+                          onmouseenter="this.style.color='var(--color-text-secondary)';this.style.background='var(--color-bg-elevated)'"
+                          onmouseleave="this.style.color='var(--color-text-muted)';this.style.background='transparent'"
+                          aria-label="删除项目">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Project Card 2: 重生之都市逆袭 -->
+            <div class="rounded-md p-5 transition-colors duration-150" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default);"
+                 onmouseenter="this.style.borderColor='var(--color-border-hover)'"
+                 onmouseleave="this.style.borderColor='var(--color-border-default)'">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2 mb-1">
+                    <h3 class="text-base font-semibold truncate" style="color: var(--color-text-primary);">重生之都市逆袭</h3>
+                    <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap" style="background: rgba(34, 197, 94, 0.15); color: var(--state-success);">已完成</span>
+                  </div>
+                  <p class="text-xs mb-3" style="color: var(--color-text-muted);">更新于 1 天前</p>
+                  <div class="flex items-center gap-1">
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-primary);"></div>
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-primary);"></div>
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-primary);"></div>
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-primary);"></div>
+                  </div>
+                  <div class="flex items-center justify-between mt-1.5">
+                    <span class="text-xs" style="color: var(--color-text-muted);">故事创作</span>
+                    <span class="text-xs" style="color: var(--color-text-muted);">素材提取</span>
+                    <span class="text-xs" style="color: var(--color-text-muted);">分镜制作</span>
+                    <span class="text-xs" style="color: var(--color-text-muted);">视频生成</span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 sm:self-start">
+                  <button class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors duration-150"
+                          style="color: var(--color-text-secondary); border: 1px solid var(--color-border-default);"
+                          onmouseenter="this.style.borderColor='var(--color-border-hover)';this.style.color='var(--color-text-primary)'"
+                          onmouseleave="this.style.borderColor='var(--color-border-default)';this.style.color='var(--color-text-secondary)'">
+                    查看
+                  </button>
+                  <button class="inline-flex items-center justify-center w-9 h-9 rounded-md transition-colors duration-150"
+                          style="color: var(--color-text-muted);"
+                          onmouseenter="this.style.color='var(--color-text-secondary)';this.style.background='var(--color-bg-elevated)'"
+                          onmouseleave="this.style.color='var(--color-text-muted)';this.style.background='transparent'"
+                          aria-label="删除项目">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Project Card 3: 末世觉醒 -->
+            <div class="rounded-md p-5 transition-colors duration-150" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default);"
+                 onmouseenter="this.style.borderColor='var(--color-border-hover)'"
+                 onmouseleave="this.style.borderColor='var(--color-border-default)'">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2 mb-1">
+                    <h3 class="text-base font-semibold truncate" style="color: var(--color-text-primary);">末世觉醒</h3>
+                    <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap" style="background: var(--color-primary-muted); color: var(--color-text-accent);">进行中</span>
+                  </div>
+                  <p class="text-xs mb-3" style="color: var(--color-text-muted);">更新于 5 小时前</p>
+                  <div class="flex items-center gap-1">
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-primary);"></div>
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-primary);"></div>
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-primary);"></div>
+                    <div class="h-1.5 flex-1 rounded-full" style="background: var(--color-bg-elevated);"></div>
+                  </div>
+                  <div class="flex items-center justify-between mt-1.5">
+                    <span class="text-xs" style="color: var(--color-text-muted);">故事创作</span>
+                    <span class="text-xs" style="color: var(--color-text-muted);">素材提取</span>
+                    <span class="text-xs" style="color: var(--color-text-muted);">分镜制作</span>
+                    <span class="text-xs" style="color: var(--color-text-muted);">视频生成</span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 sm:self-start">
+                  <button class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition-all duration-150"
+                          style="background: var(--color-primary); color: var(--color-text-inverse);"
+                          onmouseenter="this.style.background='var(--color-primary-hover)';this.style.transform='translateY(-1px)'"
+                          onmouseleave="this.style.background='var(--color-primary)';this.style.transform='translateY(0)'">
+                    继续
+                  </button>
+                  <button class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors duration-150"
+                          style="color: var(--color-text-secondary); border: 1px solid var(--color-border-default);"
+                          onmouseenter="this.style.borderColor='var(--color-border-hover)';this.style.color='var(--color-text-primary)'"
+                          onmouseleave="this.style.borderColor='var(--color-border-default)';this.style.color='var(--color-text-secondary)'">
+                    查看
+                  </button>
+                  <button class="inline-flex items-center justify-center w-9 h-9 rounded-md transition-colors duration-150"
+                          style="color: var(--color-text-muted);"
+                          onmouseenter="this.style.color='var(--color-text-secondary)';this.style.background='var(--color-bg-elevated)'"
+                          onmouseleave="this.style.color='var(--color-text-muted)';this.style.background='transparent'"
+                          aria-label="删除项目">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- Recent Activity -->
+        <section>
+          <h2 class="text-xl font-semibold mb-6 tracking-tight" style="color: var(--color-text-primary); text-wrap: balance; word-break: keep-all;">最近动态</h2>
+          <div class="rounded-md p-5" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default);">
+            <div class="flex flex-col gap-0">
+              <!-- Activity Item 1 -->
+              <div class="flex items-start gap-3 py-3" style="border-bottom: 1px solid var(--color-border-default);">
+                <div class="w-2 h-2 rounded-full mt-1.5 shrink-0" style="background: var(--color-primary);"></div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm" style="color: var(--color-text-primary);">完成了《银瞳》第3章分镜</p>
+                  <p class="text-xs mt-0.5" style="color: var(--color-text-muted);">2 小时前</p>
+                </div>
+              </div>
+              <!-- Activity Item 2 -->
+              <div class="flex items-start gap-3 py-3" style="border-bottom: 1px solid var(--color-border-default);">
+                <div class="w-2 h-2 rounded-full mt-1.5 shrink-0" style="background: var(--state-success);"></div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm" style="color: var(--color-text-primary);">导出了《都市逆袭》最终视频</p>
+                  <p class="text-xs mt-0.5" style="color: var(--color-text-muted);">1 天前</p>
+                </div>
+              </div>
+              <!-- Activity Item 3 -->
+              <div class="flex items-start gap-3 py-3" style="border-bottom: 1px solid var(--color-border-default);">
+                <div class="w-2 h-2 rounded-full mt-1.5 shrink-0" style="background: var(--color-primary);"></div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm" style="color: var(--color-text-primary);">《末世觉醒》素材提取进度达 80%</p>
+                  <p class="text-xs mt-0.5" style="color: var(--color-text-muted);">5 小时前</p>
+                </div>
+              </div>
+              <!-- Activity Item 4 -->
+              <div class="flex items-start gap-3 py-3">
+                <div class="w-2 h-2 rounded-full mt-1.5 shrink-0" style="background: var(--state-warning);"></div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm" style="color: var(--color-text-primary);">新建项目《星际迷途》</p>
+                  <p class="text-xs mt-0.5" style="color: var(--color-text-muted);">2 天前</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+    <script>lucide.createIcons();</script>
+</body>
+</html>

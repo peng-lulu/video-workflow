@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>漫剧工厂 - 首页</title>
+    <style id="theme-vars">
+/* ========================================
+   Brand CSS — Comic Drama Workflow Platform
+   Dark Sci-Fi Cinematic Style
+   ======================================== */
+
+:root {
+  /* --- Color System --- */
+  --color-primary: #6366f1;
+  --color-primary-hover: #818cf8;
+  --color-primary-muted: rgba(99, 102, 241, 0.15);
+  --color-primary-glow: rgba(99, 102, 241, 0.3);
+
+  /* Backgrounds */
+  --color-bg-page: #0a0a0f;
+  --color-bg-elevated: #111118;
+  --color-bg-surface: #1a1a25;
+  --color-bg-surface-hover: #22222e;
+  --color-bg-overlay: rgba(10, 10, 15, 0.85);
+
+  /* Text */
+  --color-text-primary: #e8e8f0;
+  --color-text-secondary: #9898b0;
+  --color-text-muted: #5a5a72;
+  --color-text-accent: #a5b4fc;
+  --color-text-inverse: #0a0a0f;
+
+  /* Borders */
+  --color-border-default: rgba(99, 102, 241, 0.12);
+  --color-border-hover: rgba(99, 102, 241, 0.25);
+  --color-border-active: rgba(99, 102, 241, 0.5);
+
+  /* State Colors */
+  --state-success: #22c55e;
+  --state-warning: #f59e0b;
+  --state-error: #ef4444;
+  --state-info: #6366f1;
+
+  /* Gradients */
+  --gradient-hero: linear-gradient(135deg, #0a0a0f 0%, #1a1035 50%, #0a0a0f 100%);
+  --gradient-surface: linear-gradient(180deg, #1a1a25 0%, #111118 100%);
+  --gradient-accent: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --gradient-card: linear-gradient(135deg, rgba(99, 102, 241, 0.05) 0%, rgba(139, 92, 246, 0.08) 100%);
+
+  /* --- Typography --- */
+  --font-display: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+  /* Type Scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.25rem;
+  --text-5xl: 3rem;
+  --text-6xl: 3.75rem;
+
+  /* Line Heights */
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-normal: 1.6;
+  --leading-relaxed: 1.75;
+
+  /* Font Weights */
+  --font-light: 300;
+  --font-normal: 400;
+  --font-medium: 500;
+  --font-semibold: 600;
+  --font-bold: 700;
+
+  /* Letter Spacing */
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.05em;
+  --tracking-wider: 0.1em;
+
+  /* --- Spacing --- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+  --space-32: 8rem;
+
+  /* --- Radius --- */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  /* --- Shadows (border-first, minimal shadow) --- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.4);
+  --shadow-glow: 0 0 20px rgba(99, 102, 241, 0.15);
+
+  /* --- Transitions --- */
+  --transition-fast: 150ms ease;
+  --transition-base: 250ms ease;
+  --transition-slow: 400ms ease;
+
+  /* --- Z-Index Scale --- */
+  --z-base: 0;
+  --z-above: 10;
+  --z-sticky: 100;
+  --z-overlay: 200;
+  --z-modal: 300;
+  --z-toast: 400;
+}
+
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style type="text/tailwindcss">
+  @theme inline {
+    --color-primary: var(--color-primary);
+  }
+  @layer base {
+    body { background: var(--color-bg-page); color: var(--color-text-primary); font-family: var(--font-body); }
+    td, th { @apply break-words; word-break: break-all; word-break: auto-phrase; }
+    th { @apply whitespace-nowrap; }
+    * { box-sizing: border-box; }
+  }
+    </style>
+    <style>
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      [data-icon] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        background-color: currentColor;
+      }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased">
+    <main>
+        <!-- ===== Top Navigation ===== -->
+        <nav class="fixed top-0 left-0 right-0 z-[100] border-b" style="background: var(--color-bg-overlay); border-color: var(--color-border-default); backdrop-filter: blur(12px);">
+            <div class="max-w-[1200px] mx-auto px-6 lg:px-8 flex items-center justify-between h-16">
+                <!-- Logo -->
+                <a href="#" class="flex items-center gap-2 shrink-0">
+                    <i data-lucide="clapperboard" class="w-5 h-5" style="color: var(--color-primary);"></i>
+                    <span class="text-base font-semibold tracking-tight" style="color: var(--color-text-primary);">漫剧工厂</span>
+                </a>
+
+                <!-- Desktop Nav Links -->
+                <div class="hidden md:flex items-center gap-6">
+                    <a href="#" data-dom-id="nav-workspace" class="text-sm whitespace-nowrap transition-colors duration-150" style="color: var(--color-text-secondary);" onmouseenter="this.style.color='var(--color-text-primary)'" onmouseleave="this.style.color='var(--color-text-secondary)'">工作台</a>
+                    <a href="#" data-dom-id="nav-story" class="text-sm whitespace-nowrap transition-colors duration-150" style="color: var(--color-text-secondary);" onmouseenter="this.style.color='var(--color-text-primary)'" onmouseleave="this.style.color='var(--color-text-secondary)'">故事创作</a>
+                    <a href="#" data-dom-id="nav-asset" class="text-sm whitespace-nowrap transition-colors duration-150" style="color: var(--color-text-secondary);" onmouseenter="this.style.color='var(--color-text-primary)'" onmouseleave="this.style.color='var(--color-text-secondary)'">素材提取</a>
+                    <a href="#" data-dom-id="nav-storyboard" class="text-sm whitespace-nowrap transition-colors duration-150" style="color: var(--color-text-secondary);" onmouseenter="this.style.color='var(--color-text-primary)'" onmouseleave="this.style.color='var(--color-text-secondary)'">分镜制作</a>
+                    <a href="#" data-dom-id="nav-video" class="text-sm whitespace-nowrap transition-colors duration-150" style="color: var(--color-text-secondary);" onmouseenter="this.style.color='var(--color-text-primary)'" onmouseleave="this.style.color='var(--color-text-secondary)'">视频生成</a>
+                </div>
+
+                <!-- CTA Button -->
+                <a href="#" data-dom-id="cta-start" class="inline-flex items-center justify-center px-4 py-2 text-sm font-semibold whitespace-nowrap transition-all duration-150" style="background: var(--color-primary); color: var(--color-text-inverse); border-radius: var(--radius-md);" onmouseenter="this.style.background='var(--color-primary-hover)';this.style.transform='translateY(-1px)'" onmouseleave="this.style.background='var(--color-primary)';this.style.transform='translateY(0)'">开始创作</a>
+            </div>
+        </nav>
+
+        <!-- ===== Hero Section ===== -->
+        <section class="relative min-h-screen flex items-center overflow-hidden" style="background: var(--gradient-hero);">
+            <!-- Hero Background Image -->
+            <div class="absolute inset-0 z-0">
+                <img src="../assets/hero-home.jpg" alt="漫剧工厂工作流背景" class="w-full h-full object-cover opacity-30" loading="eager">
+                <div class="absolute inset-0" style="background: linear-gradient(180deg, var(--color-bg-page) 0%, transparent 30%, transparent 60%, var(--color-bg-page) 100%);"></div>
+            </div>
+
+            <!-- Hero Content -->
+            <div class="relative z-10 max-w-[1200px] mx-auto px-6 lg:px-8 pt-32 pb-20 w-full">
+                <div class="max-w-3xl mx-auto text-center">
+                    <!-- Short noun-phrase heading (Display size, brand name <= 4 CJK chars) -->
+                    <h1 class="font-semibold tracking-tight" style="font-size: clamp(40px, 6vw, 88px); line-height: 1.02; color: var(--color-text-primary); text-wrap: balance; word-break: keep-all; overflow-wrap: break-word;">漫剧工厂</h1>
+
+                    <!-- Subtitle: the sentence-length value proposition -->
+                    <p class="mt-6" style="font-size: clamp(18px, 2vw, 22px); line-height: 1.35; color: var(--color-text-secondary); text-wrap: balance; word-break: keep-all;">从灵感到成片，一键完成漫剧制作</p>
+
+                    <!-- Body supporting copy -->
+                    <p class="mt-4 max-w-2xl mx-auto" style="font-size: 16px; line-height: 1.6; color: var(--color-text-muted);">AI 驱动的四层自动化工作流，让每个创作者都能产出专业级竖屏漫剧短视频</p>
+
+                    <!-- Primary CTA -->
+                    <div class="mt-10">
+                        <a href="#" data-dom-id="cta-start" class="inline-flex items-center justify-center gap-2 px-6 py-3 text-base font-semibold whitespace-nowrap transition-all duration-150" style="background: var(--color-primary); color: var(--color-text-inverse); border-radius: var(--radius-md);" onmouseenter="this.style.background='var(--color-primary-hover)';this.style.transform='translateY(-1px)'" onmouseleave="this.style.background='var(--color-primary)';this.style.transform='translateY(0)'">
+                            开始创作
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </a>
+                    </div>
+
+                    <!-- 4-Step Workflow Visualization (Hero Centerpiece) -->
+                    <div class="mt-20">
+                        <div class="flex flex-col md:flex-row items-stretch justify-center gap-3 md:gap-0 max-w-3xl mx-auto">
+                            <!-- Step 1 -->
+                            <div class="workflow-step flex-1 flex flex-col items-center gap-3 py-6 px-4 transition-all duration-300 cursor-default" style="background: rgba(99, 102, 241, 0.08); border: 1px solid rgba(99, 102, 241, 0.25); border-radius: var(--radius-lg);" onmouseenter="this.style.borderColor='rgba(99,102,241,0.5)';this.style.boxShadow='0 0 20px rgba(99,102,241,0.15)'" onmouseleave="this.style.borderColor='rgba(99,102,241,0.25)';this.style.boxShadow='none'">
+                                <div class="w-10 h-10 flex items-center justify-center" style="background: var(--color-primary-muted); border-radius: var(--radius-md);">
+                                    <i data-lucide="pen-tool" class="w-5 h-5" style="color: var(--color-primary);"></i>
+                                </div>
+                                <span class="text-sm font-medium whitespace-nowrap" style="color: var(--color-text-primary);">故事创作</span>
+                            </div>
+
+                            <!-- Arrow connector (desktop only) -->
+                            <div class="hidden md:flex items-center px-1">
+                                <i data-lucide="chevron-right" class="w-4 h-4" style="color: var(--color-text-muted);"></i>
+                            </div>
+                            <!-- Arrow connector (mobile: downward) -->
+                            <div class="flex md:hidden items-center justify-center py-1">
+                                <i data-lucide="chevron-down" class="w-4 h-4" style="color: var(--color-text-muted);"></i>
+                            </div>
+
+                            <!-- Step 2 -->
+                            <div class="workflow-step flex-1 flex flex-col items-center gap-3 py-6 px-4 transition-all duration-300 cursor-default" style="background: rgba(99, 102, 241, 0.08); border: 1px solid rgba(99, 102, 241, 0.25); border-radius: var(--radius-lg);" onmouseenter="this.style.borderColor='rgba(99,102,241,0.5)';this.style.boxShadow='0 0 20px rgba(99,102,241,0.15)'" onmouseleave="this.style.borderColor='rgba(99,102,241,0.25)';this.style.boxShadow='none'">
+                                <div class="w-10 h-10 flex items-center justify-center" style="background: var(--color-primary-muted); border-radius: var(--radius-md);">
+                                    <i data-lucide="image" class="w-5 h-5" style="color: var(--color-primary);"></i>
+                                </div>
+                                <span class="text-sm font-medium whitespace-nowrap" style="color: var(--color-text-primary);">素材提取</span>
+                            </div>
+
+                            <!-- Arrow connector -->
+                            <div class="hidden md:flex items-center px-1">
+                                <i data-lucide="chevron-right" class="w-4 h-4" style="color: var(--color-text-muted);"></i>
+                            </div>
+                            <div class="flex md:hidden items-center justify-center py-1">
+                                <i data-lucide="chevron-down" class="w-4 h-4" style="color: var(--color-text-muted);"></i>
+                            </div>
+
+                            <!-- Step 3 -->
+                            <div class="workflow-step flex-1 flex flex-col items-center gap-3 py-6 px-4 transition-all duration-300 cursor-default" style="background: rgba(99, 102, 241, 0.08); border: 1px solid rgba(99, 102, 241, 0.25); border-radius: var(--radius-lg);" onmouseenter="this.style.borderColor='rgba(99,102,241,0.5)';this.style.boxShadow='0 0 20px rgba(99,102,241,0.15)'" onmouseleave="this.style.borderColor='rgba(99,102,241,0.25)';this.style.boxShadow='none'">
+                                <div class="w-10 h-10 flex items-center justify-center" style="background: var(--color-primary-muted); border-radius: var(--radius-md);">
+                                    <i data-lucide="layout-grid" class="w-5 h-5" style="color: var(--color-primary);"></i>
+                                </div>
+                                <span class="text-sm font-medium whitespace-nowrap" style="color: var(--color-text-primary);">分镜制作</span>
+                            </div>
+
+                            <!-- Arrow connector -->
+                            <div class="hidden md:flex items-center px-1">
+                                <i data-lucide="chevron-right" class="w-4 h-4" style="color: var(--color-text-muted);"></i>
+                            </div>
+                            <div class="flex md:hidden items-center justify-center py-1">
+                                <i data-lucide="chevron-down" class="w-4 h-4" style="color: var(--color-text-muted);"></i>
+                            </div>
+
+                            <!-- Step 4 -->
+                            <div class="workflow-step flex-1 flex flex-col items-center gap-3 py-6 px-4 transition-all duration-300 cursor-default" style="background: rgba(99, 102, 241, 0.08); border: 1px solid rgba(99, 102, 241, 0.25); border-radius: var(--radius-lg);" onmouseenter="this.style.borderColor='rgba(99,102,241,0.5)';this.style.boxShadow='0 0 20px rgba(99,102,241,0.15)'" onmouseleave="this.style.borderColor='rgba(99,102,241,0.25)';this.style.boxShadow='none'">
+                                <div class="w-10 h-10 flex items-center justify-center" style="background: var(--color-primary-muted); border-radius: var(--radius-md);">
+                                    <i data-lucide="video" class="w-5 h-5" style="color: var(--color-primary);"></i>
+                                </div>
+                                <span class="text-sm font-medium whitespace-nowrap" style="color: var(--color-text-primary);">视频生成</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Features Section ===== -->
+        <section class="py-20 md:py-32" style="background: var(--color-bg-elevated);">
+            <div class="max-w-[1200px] mx-auto px-6 lg:px-8">
+                <!-- Section Heading -->
+                <h2 class="text-center font-semibold tracking-tight" style="font-size: clamp(22px, 2.4vw, 32px); line-height: 1.2; color: var(--color-text-primary); text-wrap: balance; word-break: keep-all;">四层工作流架构</h2>
+                <p class="mt-4 text-center max-w-xl mx-auto" style="font-size: 16px; line-height: 1.6; color: var(--color-text-secondary);">从创意到成片，每层由专业指令驱动，质量层层递进</p>
+
+                <!-- Feature Cards Grid (2x2) -->
+                <div class="mt-16 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Card 1: 故事创作层 -->
+                    <div class="feature-card p-6 transition-all duration-150 cursor-default" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-md);" onmouseenter="this.style.borderColor='var(--color-border-hover)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='var(--color-border-default)';this.style.transform='translateY(0)'">
+                        <div class="w-10 h-10 flex items-center justify-center shrink-0" style="background: var(--color-primary-muted); border-radius: var(--radius-md);">
+                            <i data-lucide="pen-tool" class="w-5 h-5" style="color: var(--color-primary);"></i>
+                        </div>
+                        <h3 class="mt-4 text-base font-semibold tracking-tight" style="color: var(--color-text-primary);">故事创作层</h3>
+                        <p class="mt-2" style="font-size: 14px; line-height: 1.6; color: var(--color-text-secondary);">AI 辅助创作爆款漫剧小说，暗黑钩子、感官暴击、心理操控一键生成</p>
+                    </div>
+
+                    <!-- Card 2: 素材提取层 -->
+                    <div class="feature-card p-6 transition-all duration-150 cursor-default" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-md);" onmouseenter="this.style.borderColor='var(--color-border-hover)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='var(--color-border-default)';this.style.transform='translateY(0)'">
+                        <div class="w-10 h-10 flex items-center justify-center shrink-0" style="background: var(--color-primary-muted); border-radius: var(--radius-md);">
+                            <i data-lucide="image" class="w-5 h-5" style="color: var(--color-primary);"></i>
+                        </div>
+                        <h3 class="mt-4 text-base font-semibold tracking-tight" style="color: var(--color-text-primary);">素材提取层</h3>
+                        <p class="mt-2" style="font-size: 14px; line-height: 1.6; color: var(--color-text-secondary);">自动提取角色设定、场景描述、道具信息，生成 AI 绘图标准素材</p>
+                    </div>
+
+                    <!-- Card 3: 分镜制作层 -->
+                    <div class="feature-card p-6 transition-all duration-150 cursor-default" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-md);" onmouseenter="this.style.borderColor='var(--color-border-hover)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='var(--color-border-default)';this.style.transform='translateY(0)'">
+                        <div class="w-10 h-10 flex items-center justify-center shrink-0" style="background: var(--color-primary-muted); border-radius: var(--radius-md);">
+                            <i data-lucide="layout-grid" class="w-5 h-5" style="color: var(--color-primary);"></i>
+                        </div>
+                        <h3 class="mt-4 text-base font-semibold tracking-tight" style="color: var(--color-text-primary);">分镜制作层</h3>
+                        <p class="mt-2" style="font-size: 14px; line-height: 1.6; color: var(--color-text-secondary);">10 秒 / 15 秒分镜脚本自动生成，含时间轴、景别、音效、台词</p>
+                    </div>
+
+                    <!-- Card 4: 视频生成层 -->
+                    <div class="feature-card p-6 transition-all duration-150 cursor-default" style="background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-md);" onmouseenter="this.style.borderColor='var(--color-border-hover)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='var(--color-border-default)';this.style.transform='translateY(0)'">
+                        <div class="w-10 h-10 flex items-center justify-center shrink-0" style="background: var(--color-primary-muted); border-radius: var(--radius-md);">
+                            <i data-lucide="video" class="w-5 h-5" style="color: var(--color-primary);"></i>
+                        </div>
+                        <h3 class="mt-4 text-base font-semibold tracking-tight" style="color: var(--color-text-primary);">视频生成层</h3>
+                        <p class="mt-2" style="font-size: 14px; line-height: 1.6; color: var(--color-text-secondary);">分镜脚本 + 素材图一键合成，直接输出可发布的竖屏漫剧视频</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Stats / Social Proof Section ===== -->
+        <section class="py-20 md:py-24" style="background: var(--color-bg-page);">
+            <div class="max-w-[1200px] mx-auto px-6 lg:px-8">
+                <div class="flex flex-col md:flex-row items-center justify-center gap-12 md:gap-16 text-center">
+                    <!-- Stat 1 -->
+                    <div class="flex flex-col items-center gap-2">
+                        <span class="font-semibold whitespace-nowrap" style="font-size: clamp(28px, 3.5vw, 48px); line-height: 1.1; color: var(--color-text-primary); font-variant-numeric: tabular-nums;">7</span>
+                        <span class="text-sm whitespace-nowrap" style="color: var(--color-text-secondary);">个专业指令覆盖全流程</span>
+                    </div>
+
+                    <!-- Divider -->
+                    <div class="hidden md:block w-px h-12" style="background: var(--color-border-default);"></div>
+                    <div class="md:hidden w-12 h-px" style="background: var(--color-border-default);"></div>
+
+                    <!-- Stat 2 -->
+                    <div class="flex flex-col items-center gap-2">
+                        <span class="font-semibold whitespace-nowrap" style="font-size: clamp(28px, 3.5vw, 48px); line-height: 1.1; color: var(--color-text-primary); font-variant-numeric: tabular-nums;">4</span>
+                        <span class="text-sm whitespace-nowrap" style="color: var(--color-text-secondary);">层架构质量保障</span>
+                    </div>
+
+                    <!-- Divider -->
+                    <div class="hidden md:block w-px h-12" style="background: var(--color-border-default);"></div>
+                    <div class="md:hidden w-12 h-px" style="background: var(--color-border-default);"></div>
+
+                    <!-- Stat 3 -->
+                    <div class="flex flex-col items-center gap-2">
+                        <span class="font-semibold whitespace-nowrap" style="font-size: clamp(28px, 3.5vw, 48px); line-height: 1.1; color: var(--color-text-primary);">多平台</span>
+                        <span class="text-sm whitespace-nowrap" style="color: var(--color-text-secondary);">适配抖音 / 视频号 / 快手</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Footer ===== -->
+        <footer class="py-8 border-t" style="background: var(--color-bg-page); border-color: var(--color-border-default);">
+            <div class="max-w-[1200px] mx-auto px-6 lg:px-8 text-center">
+                <p class="text-sm" style="color: var(--color-text-muted);">漫剧工厂 — AI 驱动的漫剧视频生产平台</p>
+            </div>
+        </footer>
+    </main>
+    <script>lucide.createIcons();</script>
+</body>
+</html>
