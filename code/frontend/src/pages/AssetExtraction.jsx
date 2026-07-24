@@ -75,6 +75,11 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
   const styleLine = styleToken
     ? `【全局视觉风格（强制锚定）】${styleToken}。所有材质/色调/光影/渲染手法必须服从此风格；严禁出现与该风格冲突的超写实CG/UE5/PBR 等描述。`
     : ''
+  // 角色/道具设定板专用风格行：只保留材质/渲染/配色质感，剥离运镜/特效/场景背景描述
+  // 设定板是静态参考图，不需要电影运镜、特效、场景叙事等动态指令
+  const styleLineForSheet = styleToken
+    ? `【全局视觉风格（设定板适用）】${styleToken}。仅继承其中的材质质感、渲染风格、配色基调；不继承场景镜头的运镜/特效/背景/色调叙事描述。角色/道具主体材质与配色服从此风格。`
+    : ''
 
   // 恢复数据
   useEffect(() => {
@@ -624,7 +629,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     const ch = fillCharDefaults(c)
     const vibe = firstVal(ch.vibe, ch.personality, fallbackVibe(ch))
     const linesList = [
-      (styleLine || '【画面类型】3D次世代角色设定图，电影级CG质感，超写实渲染，Unreal Engine 5风格，PBR物理材质，全局光照，体积光，柔和暖调自然光，8K超高清'),
+      (styleLineForSheet || '【画面类型】3D次世代角色设定图，电影级CG质感，超写实渲染，Unreal Engine 5风格，PBR物理材质，全局光照，体积光，柔和暖调自然光，8K超高清'),
       '【镜头】全身参考 + 3 视角（正面/侧面/背面）水平排列，规整排版，角色设定板风格',
       '【构图】9:16竖版，下方附带面部表情特写和服装细节特写',
       lineIf('基础信息', join([ch.gender, ch.ageRange, ch.role])),
@@ -637,10 +642,9 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
       lineIf('鞋履', ch.footwear),
       lineIf('气质与状态', vibe),
       lineIf('暗面设定', ch.darkSide),
-      // 关键：参考图背景必须干净（Pavo 立绘/设定板惯例）。风格 token 只锚定主体材质/配色/渲染，
-      // 其「深空黑底/太空废墟残骸/能量粒子」等背景描述在此显式忽略，避免背景杂乱。
-      (styleLine
-        ? '【背景】纯色简洁背景（中性灰或深空黑纯色均可），无视全局风格中关于"深空黑底/太空废墟残骸/能量粒子"等背景描述，背景一律保持干净统一、无杂物干扰，角色主体清晰突出于纯色之上。'
+      // 设定板背景：正向描述干净背景，不引用任何特定风格元素
+      (styleLineForSheet
+        ? '【背景】纯色简洁背景（中性灰），均匀柔光，无环境元素、无杂物、无特效粒子，角色主体清晰突出于纯色之上。（角色设定板专用背景，不继承场景镜头的背景/氛围设定）'
         : '【风格词】cinematic character design, clean solid background, multiple views, concept art, clean face, fair skin, natural look, masterpiece, best quality'),
       `【角色名】${name}（${ch.role || '角色'}）`,
     ].filter(x => x != null && x.trim() !== '')
@@ -666,7 +670,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     const signature = firstVal(c.signature, c.accessory, '形象识别度高')
     return lines(
       // ===== 信号层：声明 16:9 横向身份板 =====
-      (styleLine || '创建一张艺术性的 16:9 横向电影级角色身份板（horizontal cinematic character identity board）。'),
+      (styleLineForSheet || '创建一张艺术性的 16:9 横向电影级角色身份板（horizontal cinematic character identity board）。'),
       '',
       // ===== 16:9 防变形硬性约束（关键）=====
       '【16:9 防变形硬性约束】',
@@ -679,7 +683,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
       // ===== 参考层 =====
       '【参考】',
       '使用参考图像 [@character_card.png]（由 i2i 模式传入，prompt 内不重复描述角色外观细节）',
-      '纯白色 / 柔和的米白色背景。（无视全局风格中的"深空黑底/太空废墟残骸"等背景描述，身份板背景一律为纯白/米白，保持干净）',
+      '纯白色 / 柔和的米白色背景，均匀柔光，无环境元素。（身份板专用背景，不继承场景镜头的背景/氛围设定）',
       `姓名：${name}`,
       '无环境、无道具、无标志、无水印。',
       '',
@@ -785,7 +789,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
   // 道具图 prompt：严格按 WORKFLOW.md 4a 模板，逐字段填入
   const buildPropPrompt = (name, p) => {
     return lines(
-      (styleLine || '【画面类型】道具三视图设定图，16:9横版构图，正面|侧面|背面三视图水平排列，纯白/纯灰背景'),
+      (styleLineForSheet || '【画面类型】道具三视图设定图，16:9横版构图，正面|侧面|背面三视图水平排列，纯白/纯灰背景'),
       '【镜头】平视特写，干净棚拍',
       `【道具名称】${name}`,
       lineIf('道具类型', p.type),
@@ -796,8 +800,8 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
       lineIf('纹理图案', p.pattern),
       lineIf('显著细节', p.signatureDetail),
       lineIf('持有关系', p.ownerRelation),
-      (styleLine ? '【风格】道具的材质/造型/配色服从全局视觉风格；背景严格纯灰纯色，无视风格中关于深空黑底/废墟残骸的背景描述。' : '【风格】电影级质感，PBR材质，超写实渲染，写实风格'),
-      '【背景】纯灰色背景，无环境，无光影效果，无杂乱碎片。',
+      (styleLineForSheet ? '【风格】道具的材质/造型/配色服从全局视觉风格。（道具设定图专用，不继承场景镜头的背景/氛围设定）' : '【风格】电影级质感，PBR材质，超写实渲染，写实风格'),
+      '【背景】纯灰色背景，均匀柔光，无环境，无光影效果，无杂乱碎片。',
       '【Negative】不要人物、不要文字、不要水印、不要复杂背景。NOT people, NOT characters, NOT text, NOT watermark, NOT complex background.',
     )
   }
