@@ -75,10 +75,11 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
   const styleLine = styleToken
     ? `【全局视觉风格（强制锚定）】${styleToken}。所有材质/色调/光影/渲染手法必须服从此风格；严禁出现与该风格冲突的超写实CG/UE5/PBR 等描述。`
     : ''
-  // 角色/道具设定板专用风格行：只保留材质/渲染/配色质感，剥离运镜/特效/场景背景描述
-  // 设定板是静态参考图，不需要电影运镜、特效、场景叙事等动态指令
-  const styleLineForSheet = styleToken
-    ? `【全局视觉风格（设定板适用）】${styleToken}。仅继承其中的材质质感、渲染风格、配色基调；不继承场景镜头的运镜/特效/背景/色调叙事描述。角色/道具主体材质与配色服从此风格。`
+  // 角色/道具设定板专用风格行：只取 visualStyle（风格类型），不拼 supplementary（运镜/特效/色调叙事）
+  // 设定板是静态参考图，supplementary 中的"手持摄影""K线图动态""仰拍镜头"等描述会污染AI注意力
+  const sheetStyleToken = requirement?.visualStyle || ''
+  const styleLineForSheet = sheetStyleToken
+    ? `【全局视觉风格（设定板适用）】${sheetStyleToken}。角色/道具的材质质感、渲染风格、配色基调服从此风格。`
     : ''
 
   // 恢复数据
