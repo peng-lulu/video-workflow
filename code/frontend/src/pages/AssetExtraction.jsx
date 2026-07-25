@@ -310,13 +310,19 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
           const item = findIn(type, name)
           if (!item) return
           const newPrompt = buildPromptFor(type, slot, name, item)
-          if (slot === 'card' || slot === 'board') {
+          if (slot === 'card' || slot === 'board' || slot === 'card_transformed') {
             next[type] = { ...next[type], [name]: { ...entry, [slot]: { ...entry[slot], prompt: newPrompt } } }
           } else {
             next[type] = { ...next[type], [name]: { ...entry, prompt: newPrompt } }
           }
         }
-        ;(merged.characters || []).forEach(c => { refresh('characters', c.name, 'card'); refresh('characters', c.name, 'board') })
+        ;(merged.characters || []).forEach(c => {
+          refresh('characters', c.name, 'card')
+          refresh('characters', c.name, 'board')
+          if (c.transformed && c.transformed !== '无' && typeof c.transformed === 'object') {
+            refresh('characters', c.name, 'card_transformed')
+          }
+        })
         ;(merged.scenes || []).forEach(s => refresh('scenes', s.name, null))
         ;(merged.props || []).forEach(p => refresh('props', p.name, null))
         persistImageMap(next)
@@ -514,7 +520,8 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     const chars = assets?.characters || []
     const scenes = assets?.scenes || []
     const props = assets?.props || []
-    const total = chars.length * 2 + scenes.length + props.length
+    const transformedChars = chars.filter(c => c.transformed && c.transformed !== '无' && typeof c.transformed === 'object')
+    const total = chars.length * 2 + transformedChars.length + scenes.length + props.length
     if (total === 0) return
     let done = 0
     setPipeline(p => ({ ...p, phase: '生成参考图', total, done: 0, current: '' }))
@@ -523,6 +530,12 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     for (const c of chars) {
       setPipeline(p => ({ ...p, current: `角色卡：${c.name}` }))
       cardUrls[c.name] = await genImageFor('characters', c.name, 'card', c)
+      done++; setPipeline(p => ({ ...p, done }))
+    }
+    // 1b) 变形后角色卡（t2i，仅有 transformed 数据的角色）
+    for (const c of transformedChars) {
+      setPipeline(p => ({ ...p, current: `变形后角色卡：${c.name}` }))
+      await genImageFor('characters', c.name, 'card_transformed', c)
       done++; setPipeline(p => ({ ...p, done }))
     }
     // 2) 身份板（i2i @角色卡）
@@ -556,10 +569,10 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     }
   }
 
-  // 更新 entry（characters 双 slot，scenes/props 单 slot）
+  // 更新 entry（characters 多 slot，scenes/props 单 slot）
   const updateSlotInEntry = (entry, slot, newSlot) => {
     // scenes/props: 整个 entry 就是一个 slot（无 card/board 之分）
-    if (slot === 'card' || slot === 'board') {
+    if (slot === 'card' || slot === 'board' || slot === 'card_transformed') {
       if (!entry) return { [slot]: newSlot }
       return { ...entry, [slot]: newSlot }
     }
@@ -568,7 +581,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
 
   const getSlot = (entry, slot) => {
     if (!entry) return null
-    if (slot === 'card' || slot === 'board') return entry[slot] || null
+    if (slot === 'card' || slot === 'board' || slot === 'card_transformed') return entry[slot] || null
     return entry  // scene/prop 整个 entry 就是 slot
   }
 
@@ -577,6 +590,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     if (!item) return ''
     if (type === 'characters') {
       if (slot === 'card') return buildCharacterCardPrompt(name, item)
+      if (slot === 'card_transformed') return buildTransformedCardPrompt(name, item)
       if (slot === 'board') return buildIdentityBoardPrompt(name, item)
     }
     if (type === 'scenes') return buildScenePrompt(name, item)
@@ -662,7 +676,37 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     return linesList.join('\n')
   }
 
-  // 身份板 prompt：严格按 WORKFLOW.md 2b 模板，cinematic identity board 风格
+  // 变形后角色卡 prompt：当角色有 transformed 字段时，生成第二张设定板（觉醒/崛起/换装后状态）
+  const buildTransformedCardPrompt = (name, c) => {
+    const ch = fillCharDefaults(c)
+    const t = c.transformed
+    if (!t || t === '无' || typeof t !== 'object') return ''
+    const transformedCostume = t.costume || ch.costume
+    const transformedHairstyle = t.hairstyle || ch.hairstyle
+    const transformedVibe = t.vibe || ch.vibe
+    const transformedFeatures = t.features || ch.features
+    const trigger = t.trigger || ''
+
+    const linesList = [
+      (styleLineForSheet || '【画面类型】3D次世代角色设定图，电影级CG质感，超写实渲染，8K超高清'),
+      '【镜头】全身参考 + 3 视角（正面/侧面/背面）水平排列，规整排版，角色设定板风格',
+      '【构图】9:16竖版，下方附带面部表情特写和服装细节特写',
+      lineIf('基础信息', join([ch.gender, ch.ageRange, ch.role, '（变形后状态）'])),
+      trigger ? `【变化触发】${trigger}` : null,
+      lineIf('脸部特征', join([ch.faceShape && '脸型' + ch.faceShape, transformedFeatures, ch.skinColor && '肤色' + ch.skinColor])),
+      lineIf('发型与发饰', join([transformedHairstyle, ch.hairColor && ch.hairColor + '发色', ch.hairAccessory && ch.hairAccessory !== '无' ? '发饰' + ch.hairAccessory : null])),
+      lineIf('服装设计', transformedCostume),
+      lineIf('体型', ch.bodyType),
+      lineIf('配饰', ch.accessory !== '无' ? ch.accessory : null),
+      lineIf('鞋履', ch.footwear),
+      lineIf('气质与状态', transformedVibe),
+      (styleLineForSheet
+        ? '【背景】纯色简洁背景（中性灰），均匀柔光，无环境元素、无杂物、无特效粒子，角色主体清晰突出于纯色之上。（角色设定板专用背景，不继承场景镜头的背景/氛围设定）'
+        : '【风格词】cinematic character design, clean solid background, multiple views, concept art, masterpiece, best quality'),
+      `【角色名】${name}·变形后（${ch.role || '角色'}）`,
+    ].filter(x => x != null && x.trim() !== '')
+    return linesList.join('\n')
+  }
   // 必须配合 i2i 模式 + @角色卡参考图
   // 关键约束：16:9 横向构图，单一角色不应被拉宽——必须用"小主体+多研究+大量留白"
   const buildIdentityBoardPrompt = (name, c) => {
@@ -1026,10 +1070,12 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
           </button>
         </div>
 
-        {/* 双图区域 */}
-        <div className="p-3 grid grid-cols-2 gap-3">
+        {/* 双图/三图区域（有变形数据时显示第三张） */}
+        <div className={`p-3 grid gap-3 ${c.transformed && c.transformed !== '无' && typeof c.transformed === 'object' ? 'grid-cols-3' : 'grid-cols-2'}`}>
           {renderImageSlot('characters', ch.name, 'card', ch, '角色卡')}
           {renderImageSlot('characters', ch.name, 'board', ch, '身份板')}
+          {c.transformed && c.transformed !== '无' && typeof c.transformed === 'object' &&
+            renderImageSlot('characters', ch.name, 'card_transformed', ch, '变形后')}
         </div>
 
         {/* 文字素材卡（按 WORKFLOW.md 1.2 19 字段），空字段用默认值补齐显示 */}
