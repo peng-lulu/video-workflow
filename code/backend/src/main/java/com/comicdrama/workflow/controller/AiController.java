@@ -5,8 +5,11 @@ package com.comicdrama.workflow.controller;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.comicdrama.workflow.client.AgnesClient;
+import com.comicdrama.workflow.client.DoubaoClient;
 import com.comicdrama.workflow.service.TaskProgressService;
 import com.comicdrama.workflow.service.CinematicKnowledgeBase;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.web.reactive.function.client.WebClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -16,6 +19,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,14 +32,79 @@ public class AiController {
     private static final Logger log = LoggerFactory.getLogger(AiController.class);
 
     private final AgnesClient agnesClient;
+    private final DoubaoClient doubaoClient;
     private final TaskProgressService taskService;
     private final CinematicKnowledgeBase knowledgeBase;
     private final ObjectMapper objectMapper;
 
+    private final WebClient webClient = WebClient.builder()
+            .codecs(c -> c.defaultCodecs().maxInMemorySize(10 * 1024 * 1024)).build();
+
+    /** 根据 model 参数路由文本生成：doubao 走 expert CLI，否则走 Agnes */
+    private Mono<String> routeChat(String prompt, String model) {
+        if ("doubao".equals(model)) {
+            log.info("[routeChat] 使用豆包专家模式, promptLen={}", prompt.length());
+            return doubaoClient.askExpert(prompt, 900);
+        }
+        return agnesClient.callChatApi(prompt);
+    }
+
+    /** 根据 model 参数路由图片生成：doubao 走 doubao-cli + PicGo上传，否则走 Agnes */
+    private Mono<String> routeImage(String prompt, String size, java.util.List<String> refImages, String mode, String model) {
+        if ("doubao".equals(model)) {
+            log.info("[routeImage] 使用豆包生图, promptLen={}, refCount={}", prompt.length(),
+                    refImages != null ? refImages.size() : 0);
+            // 媒体目录基于 user.dir 解析，目录重整/换机器都不会失效
+            String outputDir = Path.of(System.getProperty("user.dir"), "code", "backend", "media", "doubao").toString();
+            return doubaoClient.generateImage(prompt, outputDir, refImages)
+                    .flatMap(localPath -> uploadToPicGo(localPath));
+        }
+        return agnesClient.callAgnesApi(prompt, size, refImages, mode);
+    }
+
+    /** 将本地图片上传到 PicGo 图床，返回公网 URL；失败时兜底返回本地 /media/doubao/ 路径 */
+    private Mono<String> uploadToPicGo(String localPath) {
+        return Mono.fromCallable(() -> {
+            try {
+                // 重命名为 ASCII+时间戳，解决：1)Gitee文件名已存在400 2)中文路径GBK乱码
+                Path src = Path.of(localPath).toAbsolutePath();
+                String ext = src.getFileName().toString().replaceAll(".*\\.", ".");
+                String safeName = "doubao_" + System.currentTimeMillis() + ext;
+                Path safeCopy = src.getParent().resolve(safeName);
+                java.nio.file.Files.copy(src, safeCopy, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                String absPath = safeCopy.toString();
+                log.info("[PicGo] 准备上传(安全文件名): {}", safeName);
+
+                String picgoResp = webClient.post()
+                        .uri("http://127.0.0.1:36677/upload")
+                        .header("Content-Type", "application/json")
+                        .bodyValue(Map.of("list", java.util.List.of(absPath)))
+                        .retrieve()
+                        .bodyToMono(String.class)
+                        .block(java.time.Duration.ofSeconds(60));
+
+                JsonNode root = objectMapper.readTree(picgoResp);
+                if (root.has("success") && root.get("success").asBoolean()
+                        && root.has("result") && root.get("result").isArray() && root.get("result").size() > 0) {
+                    String url = root.get("result").get(0).asText();
+                    log.info("[PicGo] 豆包图片上传成功: {} -> {}", safeName, url);
+                    return url;
+                }
+                log.warn("[PicGo] 返回非成功结构，兜底本地路径: {}", picgoResp);
+            } catch (Exception e) {
+                log.warn("[PicGo] 上传失败，兜底本地路径: {}", e.getMessage());
+            }
+            // 兜底：返回本地 media 路径
+            String fileName = Path.of(localPath).getFileName().toString();
+            return "/media/doubao/" + fileName;
+        });
+    }
+
     @PostMapping("/story/step1/genres")
     public Mono<ResponseEntity<Map<String, Object>>> getGenreList(@RequestBody(required = false) Map<String, String> params) {
         log.info("Getting genre list");
-        return agnesClient.callChatApi(buildGenreListPrompt())
+        String model = params != null ? params.get("model") : null;
+        return routeChat(buildGenreListPrompt(), model)
                 .map(content -> {
                     Map<String, Object> response = new HashMap<>();
                     response.put("content", content);
@@ -61,7 +130,8 @@ public class AiController {
     @PostMapping("/story/step3/framework")
     public Mono<ResponseEntity<Map<String, Object>>> generateFramework(@RequestBody Map<String, Object> config) {
         log.info("Generating framework with config: {}", config);
-        return agnesClient.callChatApi(buildFrameworkPrompt(config))
+        String model = (String) config.get("model");
+        return routeChat(buildFrameworkPrompt(config), model)
                 .map(content -> {
                     Map<String, Object> response = new HashMap<>();
                     response.put("content", content);
@@ -76,7 +146,8 @@ public class AiController {
         log.info("Generating draft with framework");
         String framework = (String) request.get("framework");
         String projectDesc = (String) request.get("projectDesc");
-        return agnesClient.callChatApi(buildDraftPrompt(framework, projectDesc))
+        String model = (String) request.get("model");
+        return routeChat(buildDraftPrompt(framework, projectDesc), model)
                 .map(content -> {
                     Map<String, Object> response = new HashMap<>();
                     response.put("content", content);
@@ -92,7 +163,8 @@ public class AiController {
         String currentDraft = (String) request.get("currentDraft");
         String revisionNotes = (String) request.get("revisionNotes");
         String framework = (String) request.get("framework");
-        return agnesClient.callChatApi(buildRevisePrompt(currentDraft, revisionNotes, framework))
+        String model = (String) request.get("model");
+        return routeChat(buildRevisePrompt(currentDraft, revisionNotes, framework), model)
                 .map(content -> {
                     Map<String, Object> response = new HashMap<>();
                     response.put("content", content);
@@ -106,9 +178,11 @@ public class AiController {
     public Mono<ResponseEntity<Map<String, Object>>> extractAssets(@RequestBody Map<String, String> request) {
         String storyText = request.get("storyText");
         String style = request.get("style");
-        log.info("Extracting assets from story text (length: {}), style: {}",
-                storyText != null ? storyText.length() : 0, style);
-        return agnesClient.extractAssets(storyText, style)
+        String model = request.get("model");
+        log.info("Extracting assets from story text (length: {}), style: {}, model: {}",
+                storyText != null ? storyText.length() : 0, style, model);
+        String prompt = agnesClient.buildAssetExtractionPrompt(storyText, style);
+        return routeChat(prompt, model)
                 .map(content -> {
                     log.info("AI extractAssets raw response (first 2000 chars): {}", 
                             content != null && content.length() > 2000 ? content.substring(0, 2000) + "..." : content);
@@ -331,12 +405,13 @@ public class AiController {
         String storyText = request.get("storyText");
         String durationType = request.getOrDefault("durationType", "15s");
         String customPrompt = request.get("customPrompt"); // 用户自定义 prompt，优先使用
-        log.info("Generating storyboard skeleton: duration={}, story length={}", durationType,
-                storyText != null ? storyText.length() : 0);
+        String model = request.get("model");
+        log.info("Generating storyboard skeleton: duration={}, story length={}, model={}", durationType,
+                storyText != null ? storyText.length() : 0, model);
         String prompt = customPrompt != null && !customPrompt.isEmpty()
             ? customPrompt
             : buildStoryboardSkeletonPrompt(storyText, durationType);
-        return agnesClient.callChatApi(prompt)
+        return routeChat(prompt, model)
                 .map(content -> {
                     // 打印原始 AI 返回（前500字符和后500字符）
                     log.info("Storyboard RAW len={}, first500={}", content != null ? content.length() : 0,
@@ -366,8 +441,10 @@ public class AiController {
         String refImages = request.getOrDefault("refImages", "[]");
         String defectNotes = request.getOrDefault("defectNotes", "");
         String systemPrompt = request.get("systemPrompt");
-        log.info("Generating keyframes for shot: refImages={}, defectNotes.len={}", refImages.length(), defectNotes.length());
-        return agnesClient.generateKeyframePromptForShot(shot, refImages, defectNotes, systemPrompt)
+        String model = request.get("model");
+        log.info("Generating keyframes for shot: refImages={}, defectNotes.len={}, model={}", refImages.length(), defectNotes.length(), model);
+        String promptText = agnesClient.buildKeyframePromptText(shot, refImages, defectNotes, systemPrompt);
+        return routeChat(promptText, model)
                 .map(content -> {
                     log.info("Keyframes RAW len={}, first500={}", content != null ? content.length() : 0,
                             content != null && content.length() > 500 ? content.substring(0, 500) : content);
@@ -376,7 +453,7 @@ public class AiController {
                             cleaned != null && cleaned.length() > 200 ? cleaned.substring(0, 200) : cleaned);
                     Map<String, Object> response = new java.util.HashMap<>();
                     response.put("content", cleaned);
-                    response.put("prompt", agnesClient.buildKeyframePromptText(shot, refImages, defectNotes, systemPrompt));
+                    response.put("prompt", promptText);
                     return ResponseEntity.ok(response);
                 })
                 .onErrorResume(error -> handleError(error));
@@ -398,14 +475,21 @@ public class AiController {
      * 入参：{ shot (JSON 字符串), keyframes (帧图提示词 JSON 数组字符串), library (资产库 JSON 字符串，可空) }
      * 出参：{ passed: bool, needs_fix: bool, issues: [{severity, description}], defectNotes: String }
      *
-     * 审查维度（借鉴 Pavo reviewer + 针对角色关联失败的根因）：
-     *   1. 角色完整性：shot.assets.characters 声明的每个角色是否都在每个 frame_prompt 中有 @锚点
-     *   2. 角色越界：frame_prompt 中是否出现 assets.characters 清单外的 @角色名（凭空新增）
-     *   3. 角色称呼漂移：frame_prompt 中是否出现资产库外的身份称呼（如"指挥官""那人"等未声明称呼）
-     *   4. 场景一致性：frame_prompt 中的场景是否与 shot.scene/shot.assets.scene 一致
-     *   5. 道具一致性：shot.assets.props 声明的道具是否在 frame_prompt 中有体现
-     *   6. --no 豁免一致性：--no 其他角色 的豁免范围是否覆盖本镜头所有 @角色名
-     *   7. 凝固瞬间铁律：frame_prompt 是否含动态过程词（即将/正在/开始/逐渐）
+     * 审查维度（分两组）：
+     *   一、资产引用一致性
+     *     R1 角色完整性：shot.assets.characters 声明的每个角色是否都在每个 frame_prompt 中有 @锚点与可见姿态
+     *     R2 角色越界：frame_prompt 中是否出现 assets.characters 清单外的 @角色名（凭空新增）
+     *     R3 角色称呼漂移：frame_prompt 中是否出现资产库 aliases 之外的身份称呼
+     *     R4 场景@引用：shot.scene/shot.assets.scene 是否以 @场景名 引用且描述一致
+     *     R5 道具@引用：shot.assets.props 声明的道具是否以 @道具名 引用并写出可见位置/形态
+     *     R6 --no 豁免一致性：排除项"多余角色（除@本帧角色外）"是否覆盖本帧全部 @角色名
+     *   二、导演级视觉铁律
+     *     R7 视觉重心：每帧是否有明确 hero element，焦点/构图/光效是否服务于它
+     *     R8 景别-描述范围一致：主体描述的身体范围是否与景别匹配（特写/近景禁写全身）
+     *     R9 单帧主动作唯一：每帧是否只有一个主动作
+     *     R10 视觉化表达：是否含内心词/抽象词（紧绷/隐忍/压抑/定格/凝在），应改为可见视觉锚点
+     *     R11 表情焦平面：表情是否只写焦平面上角色五官，虚化角色只写轮廓情绪
+     *     R12 凝固瞬间：frame_prompt 是否含动态过程词（即将/正在/开始/逐渐）
      *
      * 若 needs_fix=true，前端调用 /storyboard/regenerate-keyframes，把 defectNotes 传入触发 fixer 修复
      */
@@ -414,9 +498,10 @@ public class AiController {
         String shot = request.getOrDefault("shot", "");
         String keyframes = request.getOrDefault("keyframes", "[]");
         String library = request.getOrDefault("library", "{}");
-        log.info("Reviewing keyframes: shotLen={}, keyframesLen={}, libraryLen={}",
-                shot.length(), keyframes.length(), library.length());
-        return agnesClient.callChatApi(buildKeyframeReviewPrompt(shot, keyframes, library))
+        String model = request.get("model");
+        log.info("Reviewing keyframes: shotLen={}, keyframesLen={}, libraryLen={}, model={}",
+                shot.length(), keyframes.length(), library.length(), model);
+        return routeChat(buildKeyframeReviewPrompt(shot, keyframes, library), model)
                 .map(content -> {
                     String cleaned = cleanJsonString(content);
                     log.info("Keyframe review result length: {}", cleaned.length());
@@ -447,11 +532,12 @@ public class AiController {
         String storyText = request.get("storyText");
         String currentStoryboard = request.get("currentStoryboard");
         String durationType = request.getOrDefault("durationType", "15s");
-        log.info("Regenerating storyboard: storyLen={}, currentStoryboardLen={}, duration={}",
+        String model = request.get("model");
+        log.info("Regenerating storyboard: storyLen={}, currentStoryboardLen={}, duration={}, model={}",
                 storyText != null ? storyText.length() : 0,
                 currentStoryboard != null ? currentStoryboard.length() : 0,
-                durationType);
-        return agnesClient.callChatApi(buildRegeneratePrompt(storyText, currentStoryboard, durationType))
+                durationType, model);
+        return routeChat(buildRegeneratePrompt(storyText, currentStoryboard, durationType), model)
                 .map(content -> {
                     log.info("Regenerate RAW len={}, first500={}", content != null ? content.length() : 0,
                             content != null && content.length() > 500 ? content.substring(0, 500) : content);
@@ -469,12 +555,13 @@ public class AiController {
         String prompt = (String) request.get("prompt");
         String size = request.get("size") != null ? (String) request.get("size") : "1024x1024";
         String mode = (String) request.get("mode");
+        String model = (String) request.get("model");
         @SuppressWarnings("unchecked")
         java.util.List<String> refImages = (java.util.List<String>) request.get("refImages");
-        log.info("Generating image: mode={}, size={}, promptLen={}, refCount={}",
+        log.info("Generating image: mode={}, size={}, promptLen={}, refCount={}, model={}",
                 mode, size, prompt != null ? prompt.length() : 0,
-                refImages != null ? refImages.size() : 0);
-        return agnesClient.callAgnesApi(prompt, size, refImages, mode)
+                refImages != null ? refImages.size() : 0, model);
+        return routeImage(prompt, size, refImages, mode, model)
                 .map(url -> {
                     Map<String, Object> response = new HashMap<>();
                     response.put("url", url);
@@ -500,6 +587,7 @@ public class AiController {
     public Mono<ResponseEntity<Map<String, Object>>> generateImageBatch(@RequestBody Map<String, Object> request) {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> jobs = (List<Map<String, Object>>) request.get("jobs");
+        String model = (String) request.get("model");
         if (jobs == null || jobs.isEmpty()) {
             return Mono.just(ResponseEntity.badRequest().body(Map.of("error", "jobs 不能为空")));
         }
@@ -520,7 +608,7 @@ public class AiController {
                     List<String> refImages = (List<String>) job.get("refImages");
                     @SuppressWarnings("unchecked")
                     Map<String, Object> meta = (Map<String, Object>) job.get("meta");
-                    return agnesClient.callAgnesApi(prompt, size, refImages, mode)
+                    return routeImage(prompt, size, refImages, mode, model)
                             .map(url -> {
                                 Map<String, Object> result = new HashMap<>();
                                 result.put("label", label);
@@ -1005,7 +1093,6 @@ public class AiController {
         String ragDictionary = knowledgeBase.getShotPromptDictionary();
         return """
                 你是电影分镜师。为下列剧本生成逐镜分镜脚本，输出纯 JSON 数组。
-                注意：你只负责镜头结构表（景别/运镜/动作/台词/光线），帧图提示词由后续专用步骤生成，你不需要写 frame_prompt。
 
                 【剧本】
                 """ + storyText + """
@@ -1082,7 +1169,7 @@ public class AiController {
      */
     private String buildKeyframeReviewPrompt(String shotJson, String keyframesJson, String libraryJson) {
         return """
-                你是 seedance-20 帧图审查员。审查生成的帧图提示词是否严格引用本镜头声明的全部人物/场景/道具，不漏角色、不加角色、不漂移称呼。
+                你是 seedance-20 帧图审查员。以导演和AI摄影师的标准审查生成的帧图提示词：既要严格引用本镜头声明的全部人物/场景/道具（不漏、不加、不漂移称呼），也要符合"可被摄影机拍到"的视觉化铁律。
 
                 【分镜声明（含 assets 清单）】
                 """ + shotJson + """
@@ -1095,26 +1182,42 @@ public class AiController {
 
                 【审查维度——逐条检查】
 
+                一、资产引用一致性
+
                 R1 角色完整性（HIGH）：shot.assets.characters（或 character 字段）声明的每个角色，是否都在每个 frame_prompt 中以 @角色名 形式出现并写出可见动作/视觉锚点？
-                  - 不得遗漏次要角色（如声明"凯恩、审判官"，则 @审判官 必须在 frame_prompt 中有可见动作）
+                  - 不得遗漏次要角色（如声明"凯恩、审判官"，则 @审判官 必须在 frame_prompt 中有可见姿态）
                   - 仅作为画外光源/声音不算"可见"，必须有姿态/动作/位置描述
 
-                R2 角色越界（HIGH）：frame_prompt 中是否出现 @角色名 但该角色不在 shot.assets.characters 清单中？
-                  - 凭空新增清单外的角色 = 越界
+                R2 角色越界（HIGH）：frame_prompt 中是否出现 @角色名 但该角色不在 shot.assets.characters 清单中？凭空新增清单外角色 = 越界。
 
-                R3 角色称呼漂移（MEDIUM）：frame_prompt 中是否出现资产库/清单外的身份称呼？
-                  - 如清单是"审判官"但 prompt 中写成"指挥官""那人""他"等未声明称呼
-                  - 资产库 library.characters 中的 aliases 字段允许的别名不算漂移
+                R3 角色称呼漂移（MEDIUM）：frame_prompt 中是否出现清单/资产库 aliases 之外的身份称呼（如清单是"审判官"却写成"指挥官""那人""他"）？aliases 允许的别名不算漂移。
 
-                R4 场景一致性（MEDIUM）：frame_prompt 中的场景描述是否与 shot.scene / shot.assets.scene 一致？
+                R4 场景@引用（MEDIUM）：shot.scene / shot.assets.scene 声明的场景是否在 frame_prompt 中以 @场景名 形式引用，且描述与之一致？
 
-                R5 道具一致性（MEDIUM）：shot.assets.props（或 props 字段）声明的关键道具是否在 frame_prompt 中有体现？
+                R5 道具@引用（MEDIUM）：shot.assets.props（或 props 字段）声明的关键道具是否在 frame_prompt 中以 @道具名 形式引用并写出可见位置/形态？
 
-                R6 --no 豁免一致性（HIGH）：--no 其他角色 的豁免范围是否覆盖本镜头所有 @角色名？
-                  - 正确：--no ... 其他角色（除 @凯恩 @审判官 外）...
-                  - 错误：--no ... 其他角色 ...（无条件排除会导致次要角色被丢）
+                R6 --no 豁免一致性（HIGH）：【排除项】中"多余角色（除@本帧角色外）"的豁免范围是否覆盖本帧实际出现的全部 @角色名？
+                  - 正确：--no ... 多余角色（除 @凯恩 @审判官 外）...
+                  - 错误：无条件"多余角色"排除，会导致次要角色被丢
 
-                R7 凝固瞬间铁律（LOW）：frame_prompt 是否含动态过程词（即将/正在/开始/逐渐/缓慢/迅速）？
+                二、导演级视觉铁律
+
+                R7 视觉重心（HIGH）：每帧是否有明确的【视觉重心】（hero element，一个词或短语）？【镜头规格】的焦点落点、【构图】的主体位置、【光效】的光影落点是否都服务于该视觉重心？
+                  - 缺失视觉重心，或焦点/构图/光效与视觉重心不一致 = 缺陷
+
+                R8 景别-描述范围一致（HIGH）：【主体】描述的身体范围是否与【镜头规格】景别匹配？
+                  - 特写只写焦点区域（手/脸/物件）；近景写胸部以上；中景写膝盖以上；全景/远景才写全身
+                  - 在近景/特写帧中描述全身姿态 = 缺陷
+
+                R9 单帧主动作唯一（MEDIUM）：每帧是否只有一个主动作？是否出现两个以上方向不同的主动作堆在一帧？
+                  - 其余动作应分配给其他帧，或降级为身体惯性残留（如"手臂尚在半空"）
+
+                R10 视觉化表达（MEDIUM）：frame_prompt 是否含内心词/抽象词（紧绷、隐忍、压抑、愤怒、悲伤、情绪、状态、姿态、定格、凝在）？
+                  - 应改为摄影机能拍到的具体视觉锚点（如"指节发白""下颌咬紧""肩膀耸起"）
+
+                R11 表情焦平面（MEDIUM）：【表情】是否只描述处于焦平面上的角色五官？虚化区域的角色是否只写轮廓情绪（如"低头，肩部紧绷"）而非五官？本帧无面部入画时是否标注"（本帧无面部入画）"？
+
+                R12 凝固瞬间（LOW）：frame_prompt 是否含动态过程词（即将/正在/开始/逐渐/缓慢/迅速）？每帧应只有一个凝固瞬间。
 
                 【输出格式——严格 JSON，无 markdown】
                 {
@@ -1123,13 +1226,13 @@ public class AiController {
                   "issues": [
                     {
                       "severity": "HIGH",
-                      "dimension": "R1",
+                      "dimension": "R7",
                       "frame_role": "start",
-                      "description": "frame_prompt 中 @审判官 缺失，但 shot.assets.characters 声明了 审判官",
-                      "fix_hint": "在 frame_prompt 中补充 @审判官 的可见姿态（如：@审判官 抬手维持射击姿态，光束笔直射出）"
+                      "description": "本帧缺少【视觉重心】，焦点落点与构图主体不一致",
+                      "fix_hint": "补充【视觉重心】为'凯恩扣住杯沿的手'，并将焦点落点与构图主体都对齐到该手部"
                     }
                   ],
-                  "defectNotes": "【R1-start】frame_prompt 中 @审判官 缺失...\\n【R6】--no 其他角色 未豁免 @审判官..."
+                  "defectNotes": "【R7-start】缺少视觉重心...\\n【R6】--no 多余角色 未豁免 @审判官..."
                 }
 
                 规则：
@@ -1159,9 +1262,10 @@ private String buildRegeneratePrompt(String storyText, String currentStoryboard,
                 - 标记所有需要改进的镜头
 
                 步骤二：输出优化后的完整 JSON
-                - 保留原有合理结构（包括 frame_prompt 字段）
+                - 保留原有合理结构
                 - 修复分析中标记的问题
                 - 补充缺失的 segments 字段内容
+                - frame_prompt 由后续专用步骤生成，此处不要输出
                 - 不要 markdown 包裹，不要解释文字
 
                 【剧本原文】
@@ -1193,20 +1297,18 @@ private String buildRegeneratePrompt(String storyText, String currentStoryboard,
                         "frame": "中景，正面略高机位，@老周 端茶的手停在半空，目光锁向 @阿萝 腕部，茶盏微颤。",
                         "lens": "50mm，中浅景深，焦点在 @老周 瞳孔与茶杯。",
                         "movement": "固定",
-                        "action": "@老周 手指扣住杯沿，手背青筋浮起，喉结轻动，视线不肯移开。",
+                        "action": "@老周 手指扣住杯沿，手背青筋浮起，喉结轻动，视线不肯移开。@阿萝 微微后仰，左手下意识收向袖口。",
                         "dialogue": "@老周（低声，沙哑）：'……这根疤。'",
-                        "lighting": "天光自窗落在 @老周 半边脸，杯沿反光划过他骤变的神色。",
-                        "frame_prompt": "参考图：图1：@老周（保持一致，发型/服装/体型完全一致，表情随本帧情绪自然变化） 图2：茶寮窗边（背景严格按照此图，建筑结构/空间布局保持一致，光影氛围随本镜头情境自然变化，不得凭空添加新场景元素或物品）\\n中景，正面略高机位，@老周 端茶的手凝定于半空，目光锁向 @阿萝 腕部，茶盏微颤悬停。50mm，中浅景深，焦点凝于 @老周 骤缩的瞳孔与杯沿。@老周 手指扣住杯沿，手背青筋浮起，喉结轻动，视线锁于 @阿萝 腕部不移。午后天光自窗斜落，照亮 @老周 右半边脸，杯沿反光横切过他骤变的神色。3D国风写实电影质感，Arri Alexa摄影机，电影级体积光，16:9宽银幕，8K静帧画质。--no 模糊，低质，变形，多指，肢体扭曲，透视错误，现代元素，过曝，死黑，其他角色（除 @老周 @阿萝 外），对称构图，镜头畸变，光斑杂乱，凭空添加物品，场景元素不一致"
+                        "lighting": "天光自窗落在 @老周 半边脸，杯沿反光划过他骤变的神色。"
                       },
                       {
                         "time": "5-10s",
                         "frame": "中近景，侧面过肩机位，@阿萝 手腕微转，露出腕间旧疤。",
                         "lens": "85mm，浅景深，焦点在 @阿萝 腕部疤痕。",
                         "movement": "缓慢前推",
-                        "action": "@阿萝 手腕缓缓翻转，陈年疤痕暴露于天光下。",
+                        "action": "@阿萝 手腕缓缓翻转，陈年疤痕暴露于天光下。@老周 目光锁于疤痕，眉头微蹙。",
                         "dialogue": "@阿萝（平静，淡漠）：'陈年旧事了。'",
-                        "lighting": "天光聚焦于 @阿萝 腕部疤痕，周围渐暗。",
-                        "frame_prompt": "参考图：图1：@老周（保持一致，发型/服装/体型完全一致） 图2：@阿萝（保持一致，发型/服装/体型完全一致） 图3：茶寮窗边（背景严格按照此图）\\n中近景，侧面过肩机位，@阿萝 手腕静态翻转，腕间陈年疤痕暴露于天光下。85mm，浅景深，焦点凝于 @阿萝 腕部疤痕。@阿萝 手腕凝定于半空，疤痕纹理清晰可见。@老周 目光锁于 @阿萝 腕部，眉头微蹙。天光聚焦于 @阿萝 腕部疤痕，周围渐暗。3D国风写实电影质感，Arri Alexa摄影机，电影级体积光，16:9宽银幕，8K静帧画质。--no 模糊，低质，变形，多指，肢体扭曲，透视错误，现代元素，过曝，死黑，其他角色（除 @老周 @阿萝 外），对称构图，镜头畸变，光斑杂乱，凭空添加物品，场景元素不一致"
+                        "lighting": "天光聚焦于 @阿萝 腕部疤痕，周围渐暗。"
                       }
                     ]
                   }
@@ -1229,7 +1331,7 @@ private String buildRegeneratePrompt(String storyText, String currentStoryboard,
                 environment: 时间、地点、天气、光、声、氛围 的总览
                 timeline: 时间段数组
 
-                segments 每条对象包含 8 个字段（均为 JSON 字符串值，必须用双引号包裹）：
+                segments 每条对象包含 7 个字段（均为 JSON 字符串值，必须用双引号包裹）：
                   time          - 时间段，如"0-3s"
                   frame         - 画面（景别+机位+空间+<=2环境细节，必须出现"机位"二字）
                   lens          - 镜头（焦段+景深+焦点+1-2个摄影锚点）
@@ -1237,7 +1339,8 @@ private String buildRegeneratePrompt(String storyText, String currentStoryboard,
                   action        - 动作（@角色名 + 身体动作链 + <=3身体锚点）
                   dialogue      - 台词与表演（"@角色名（情绪）：'台词'"），无台词写 null
                   lighting      - 光线描述（光源方向+光色+物理落点，如"天光自窗落在 @老周 半边脸"）
-                  frame_prompt  - 给AI绘图工具的静态帧描述（保留原结构，不得删除）
+
+                注意：segments 中不包含 frame_prompt 字段，帧图提示词由后续专用步骤生成。
 
                 ⚠️ 关键：所有字符串值必须有双引号包裹，如 "lighting": "天光自窗..." 而非 "lighting": 天光自窗...
 
@@ -1304,5 +1407,61 @@ private String buildRegeneratePrompt(String storyText, String currentStoryboard,
             result = result.replace(entry.getKey(), entry.getValue());
         }
         return result;
+    }
+
+    // ==================== 豆包模型端点 ====================
+
+    /**
+     * 豆包专家模式文本生成（替代 Agnes chat）
+     * 用于：分镜生成、帧图提示词生成、资产提取等所有文本环节
+     */
+    @PostMapping("/doubao/chat")
+    public Mono<ResponseEntity<Map<String, Object>>> doubaoChat(@RequestBody Map<String, String> request) {
+        String prompt = request.getOrDefault("prompt", "");
+        int timeout = Integer.parseInt(request.getOrDefault("timeout", "300"));
+        log.info("[Doubao] chat 请求, prompt长度={}", prompt.length());
+
+        return doubaoClient.askExpert(prompt, timeout)
+                .map(content -> {
+                    Map<String, Object> response = new HashMap<>();
+                    response.put("content", content);
+                    response.put("model", "doubao-expert");
+                    return ResponseEntity.ok(response);
+                })
+                .onErrorResume(e -> {
+                    log.error("[Doubao] chat 失败: {}", e.getMessage());
+                    return Mono.just(ResponseEntity.internalServerError()
+                            .body(Map.of("error", e.getMessage(), "model", "doubao-expert")));
+                });
+    }
+
+    /**
+     * 豆包图片生成（替代 Agnes image）
+     * 用于：角色卡、身份板、场景图、道具图、帧图等所有生图环节
+     */
+    @PostMapping("/doubao/image")
+    public Mono<ResponseEntity<Map<String, Object>>> doubaoImage(@RequestBody Map<String, Object> request) {
+        String prompt = (String) request.getOrDefault("prompt", "");
+        String outputDir = (String) request.getOrDefault("outputDir", System.getProperty("user.dir") + "/code/backend/media/doubao");
+        @SuppressWarnings("unchecked")
+        java.util.List<String> refImages = (java.util.List<String>) request.get("refImages");
+        log.info("[Doubao] image 请求, prompt长度={}, outputDir={}, refCount={}",
+                prompt.length(), outputDir, refImages != null ? refImages.size() : 0);
+
+        return doubaoClient.generateImage(prompt, outputDir, refImages)
+                .map(imagePath -> {
+                    Map<String, Object> response = new HashMap<>();
+                    // 将本地路径转为可访问的 media URL
+                    String fileName = Path.of(imagePath).getFileName().toString();
+                    response.put("url", "/media/doubao/" + fileName);
+                    response.put("localPath", imagePath);
+                    response.put("model", "doubao-image");
+                    return ResponseEntity.ok(response);
+                })
+                .onErrorResume(e -> {
+                    log.error("[Doubao] image 失败: {}", e.getMessage());
+                    return Mono.just(ResponseEntity.internalServerError()
+                            .body(Map.of("error", e.getMessage(), "model", "doubao-image")));
+                });
     }
 }

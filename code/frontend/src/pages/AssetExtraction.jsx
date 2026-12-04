@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Sparkles, ChevronRight, Save, User, MapPin, Package, Upload, RefreshCw, Film, Music, FileText, Edit3, Check, X as XIcon, RotateCw, Eye, Link as LinkIcon, Trash2 } from 'lucide-react'
 import axios from 'axios'
 import Lightbox from '../components/Lightbox'
+import ModelToggle from '../components/ModelToggle'
 import { uploadToPicGo, readFileAsDataURI } from '../utils/picgo'
 
 // 4 类图像尺寸
@@ -49,6 +50,7 @@ async function urlToBase64(url) {
 }
 
 export default function AssetExtraction({ currentProject, onNavigate, onSave }) {
+  const [aiModel, setAiModel] = useState('agnes')
   const [storyContent, setStoryContent] = useState('')
   const [assetsData, setAssetsData] = useState(null)
   // imageMap 数据结构：
@@ -177,7 +179,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     setLoading(true)
     try {
       const response = await axios.post('/api/ai/assets/extract',
-        styleToken ? { storyText: storyContent, style: styleToken } : { storyText: storyContent },
+        { storyText: storyContent, style: styleToken || undefined, model: aiModel },
         { timeout: 300000 })
       let data
       // 兼容两种后端响应格式：
@@ -385,7 +387,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
           return
         }
       }
-      const requestBody = { prompt, size, mode }
+      const requestBody = { prompt, size, mode, model: aiModel }
       if (refImages) requestBody.refImages = refImages
       const response = await axios.post('/api/ai/image/generate', requestBody, { timeout: 300000 })
       const url = response.data?.url
@@ -505,7 +507,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
         mode = 'i2i'
         try { refImages = [await urlToBase64(cardUrl)] } catch { refImages = [cardUrl] }
       }
-      const body = { prompt, size, mode }
+      const body = { prompt, size, mode, model: aiModel }
       if (refImages) body.refImages = refImages
       const resp = await axios.post('/api/ai/image/generate', body, { timeout: 300000 })
       const url = resp.data?.url
@@ -815,19 +817,22 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
 
   // 场景图 prompt：严格按 WORKFLOW.md 3a 模板，逐字段填入
   const buildScenePrompt = (name, s) => {
+    // 场景风格行：只取 visualStyle 第一个分句（核心风格词），避免运镜/角色/特效描述污染
+    const sceneStyleCore = (requirement?.visualStyle || '').split(/[；;。，,]/)[0].trim()
+    const sceneStyleLine = sceneStyleCore
+      ? `【全局视觉风格】${sceneStyleCore}。材质/色调/光影/渲染手法服从此风格。`
+      : ''
     return lines(
-      (styleLine || '【画面类型】电影感场景环境图，无人物，纯环境，超写实渲染，UE5风格，PBR材质，体积光，8K超高清'),
+      (sceneStyleLine || '【画面类型】电影感场景环境图，纯环境，超写实渲染，体积光，8K超高清'),
       '【镜头】16:9横版广角，自然光氛围',
       `【场景】${name}（${s.type || '场景'}）`,
-      // 场景是后续视频分镜的背景底：保留正常场景氛围（深空黑底/废墟残骸等风格背景均正常体现），仅排除文字水印/UI 叠加
-      '【环境要求】保持完整场景氛围、光影与层次，仅避免文字水印、UI 叠加、与剧情无关的杂乱杂物；本图将作为后续视频分镜的背景底。',
+      '【环境要求】纯环境图，画面中无任何人物/角色/生物；保持完整场景氛围、光影与层次；本图作为后续视频分镜的背景底。',
       lineIf('时间与天气', join([s.time, s.weather])),
       lineIf('季节', s.season),
       lineIf('场景细节', join([s.coreElements, s.layout])),
       lineIf('光影', join([s.lightDirection, s.ambient])),
       lineIf('色调', s.colorTone),
       lineIf('视觉风格', s.styleKeywords),
-      (styleLine ? '【Negative】不要人物、不要文字、不要水印。NOT people, NOT characters, NOT text, NOT watermark.' : '【Negative】不要人物、不要文字、不要水印、不要二次元风格。NOT people, NOT characters, NOT text, NOT watermark, NOT anime style.'),
     )
   }
 
@@ -846,8 +851,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
       lineIf('显著细节', p.signatureDetail),
       lineIf('持有关系', p.ownerRelation),
       (styleLineForSheet ? '【风格】道具的材质/造型/配色服从全局视觉风格。（道具设定图专用，不继承场景镜头的背景/氛围设定）' : '【风格】电影级质感，PBR材质，超写实渲染，写实风格'),
-      '【背景】纯灰色背景，均匀柔光，无环境，无光影效果，无杂乱碎片。',
-      '【Negative】不要人物、不要文字、不要水印、不要复杂背景。NOT people, NOT characters, NOT text, NOT watermark, NOT complex background.',
+      '【背景】纯灰色影棚背景，均匀柔光，画面仅含道具本体，无环境元素、无人物、无文字。',
     )
   }
 
@@ -1295,7 +1299,10 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
           <div className="lg:w-72 flex-shrink-0">
             <div className="sticky top-20">
               <h1 className="text-xl font-bold text-text-primary mb-1">素材提取</h1>
-              <p className="text-xs text-text-secondary mb-4">AI智能解析，生成视觉/听觉素材清单</p>
+              <div className="flex items-center gap-2 mb-4">
+                <p className="text-xs text-text-secondary">AI智能解析，生成视觉/听觉素材清单</p>
+                <ModelToggle aiModel={aiModel} setAiModel={setAiModel} />
+              </div>
 
               <div className="p-4 rounded-xl bg-bg-surface border border-border-default mb-3">
                 <h2 className="text-sm font-semibold text-text-primary mb-2 flex items-center gap-1.5">

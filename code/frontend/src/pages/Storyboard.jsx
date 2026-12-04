@@ -3,6 +3,7 @@ import { Sparkles, ChevronRight, Save, Film, Clock, Volume2, MessageSquare, User
 import axios from 'axios'
 import { fixMojibake, fixMojibakeDeep } from '../utils/mojibake'
 import Lightbox from '../components/Lightbox'
+import ModelToggle from '../components/ModelToggle'
 import { uploadToPicGo, readFileAsDataURI } from '../utils/picgo'
 import { useTaskProgress } from '../hooks/useTaskProgress'
 import BatchProgress from '../components/BatchProgress'
@@ -1479,6 +1480,7 @@ function computeTransitions(shots) {
 }
 
 export default function Storyboard({ currentProject, onNavigate, onSave }) {
+  const [aiModel, setAiModel] = useState('agnes')
   const [storyContent, setStoryContent] = useState('')
   const [storyboardData, setStoryboardData] = useState(null)
   const [durationType, setDurationType] = useState('15s')
@@ -1487,6 +1489,8 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
   const [showScript, setShowScript] = useState(true)  // 是否展开剧本预览
   const [frameLoading, setFrameLoading] = useState({})  // 帧图生成状态
   const [framePromptStatus, setFramePromptStatus] = useState({})
+  // 帧图提示词（每个分镜独立可编辑的提示词），格式：{ [shotIndex]: { [role]: { prompt, status } } }
+  const [shotPrompts, setShotPrompts] = useState({})
 
   const [lightbox, setLightbox] = useState({ isOpen: false, src: '', alt: '' })
   const [batchTaskId, setBatchTaskId] = useState(null)
@@ -1598,8 +1602,9 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       // ====== 第一步：生成分镜骨架（轻量 prompt）======
       const skeletonResp = await axios.post('/api/ai/storyboard/generate', {
         storyText: storyContent,
-        durationType
-      }, { timeout: 300000 })
+        durationType,
+        model: aiModel
+      }, { timeout: 930000 })
       // 保存 prompt 供前端展示和编辑
       const aiPrompt = skeletonResp.data?.prompt || ''
       setLastPrompt(aiPrompt)
@@ -1642,7 +1647,7 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       if (softDefects.length > 0) {
         console.warn('分镜骨架软警告（不阻断流程，用户可点"二次生成"修复）:', softDefects)
       }
-      // ====== 先展示分镜骨架，关键帧后台慢慢生成 ======
+      // ====== 先展示分镜骨架 ======
       setGenProgress({ status: 'completed', current: shots.length, total: shots.length, message: '分镜骨架完成' })
       const skeleton = ensureFrames(shots)
       setStoryboardData(skeleton)
@@ -1677,7 +1682,8 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       const resp = await axios.post('/api/ai/storyboard/generate', {
         storyText: storyContent,
         durationType,
-        customPrompt: editablePrompt
+        customPrompt: editablePrompt,
+        model: aiModel
       }, { timeout: 300000 })
       const text = cleanJsonString(resp.data?.content || '')
       if (!text || text.length < 10) throw new Error('AI 返回内容为空')
@@ -1687,7 +1693,6 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       const skeleton = ensureFrames(shots)
       setStoryboardData(skeleton)
       setLastPrompt(editablePrompt)
-      setTimeout(() => autoGeneratePrompts(skeleton), 100)
       if (currentProject) {
         await axios.put(`/api/projects/${currentProject.id}`, { storyboardData: JSON.stringify(skeleton) }, { timeout: 30000 })
         if (onSave) onSave({ ...currentProject, storyboardData: JSON.stringify(skeleton) })
@@ -1744,6 +1749,140 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       setFramePromptStatus(s => ({ ...s, [slotKey]: 'ready' }))
     } catch (e) {
       setFramePromptStatus(s => ({ ...s, [slotKey]: 'failed' }))
+    }
+  }
+
+  /**
+   * 为单个分镜生成帧图提示词（Path 2 核心函数）
+   * 生成后存入 shotPrompts 状态，用户可编辑，再点"生成帧图"生成图片
+   */
+  const generateShotPrompts = async (shotIndex) => {
+    const shot = storyboardData?.[shotIndex]
+    if (!shot) return
+    // 设置所有帧为 generating 状态
+    const roles = buildKeyframeRoles(shot.keyframeCount || 3)
+    setShotPrompts(prev => {
+      const next = { ...prev }
+      next[shotIndex] = { ...(next[shotIndex] || {}), _generating: true, _error: null }
+      return next
+    })
+    try {
+      const frameData = await generateKeyframesForOneShot(shot, '')
+      // 把 AI 返回的提示词填入 shotPrompts（每帧一个可编辑的 prompt）
+      const promptMap = {}
+      roles.forEach(role => {
+        const kfPrompt = frameData.frames?.[role]?.prompt || ''
+        promptMap[role] = {
+          prompt: kfPrompt,
+          status: kfPrompt ? 'ready' : 'empty',
+        }
+      })
+      setShotPrompts(prev => ({
+        ...prev,
+        [shotIndex]: { ...promptMap, _generating: false, _error: null }
+      }))
+      // 同步更新 storyboardData.frames（兼容旧逻辑）
+      setStoryboardData(prev => {
+        const next = [...prev]
+        next[shotIndex] = { ...next[shotIndex], frames: frameData.frames }
+        return next
+      })
+    } catch (e) {
+      console.error('生成帧图提示词失败:', e)
+      setShotPrompts(prev => ({
+        ...prev,
+        [shotIndex]: { ...(prev[shotIndex] || {}), _generating: false, _error: e.message }
+      }))
+    }
+  }
+
+  /**
+   * 用用户编辑后的提示词生成帧图（Path 2 第二步）
+   * 从 shotPrompts 读取用户已编辑的 prompt，发送到图片生成接口
+   */
+  const generateImageFromPrompt = async (shotIndex, role) => {
+    const shot = storyboardData?.[shotIndex]
+    if (!shot) return
+    const promptData = shotPrompts[shotIndex]?.[role]
+    if (!promptData?.prompt?.trim()) {
+      alert('请先生成帧图提示词，或检查提示词是否为空')
+      return
+    }
+    const key = `frame:${shotIndex}:${role}`
+    setFrameLoading(s => ({ ...s, [key]: true }))
+    try {
+      const library = parseLibraryWithFallback(currentProject)
+      const { refImages, refLabels } = findAssetRefsForShot(shot, library)
+      const hasRef = refImages.length > 0
+      const refBlock = refLabels.length > 0
+        ? '\n使用以下参考图作为角色形象基础：' + refLabels.map((l, i) => `图${i + 1}=${l.replace('角色:', '').replace('场景:', '').replace('道具:', '')}`).join('，') + '。保持参考图中的角色面部、发型、服装不变，按画面描述生成动作与构图。'
+        : ''
+      const prompt = promptData.prompt.trim() + refBlock
+
+      const response = await axios.post('/api/ai/image/generate', {
+        prompt,
+        size: '1024x576',
+        mode: hasRef ? 'i2i' : 't2i',
+        refImages: refImages.filter(Boolean),
+        model: aiModel,
+      }, { timeout: 300000 })
+
+      const url = response.data?.url
+      if (!url) throw new Error('未获取到图片 URL')
+
+      let next = [...storyboardData]
+      next[shotIndex] = {
+        ...shot,
+        frames: {
+          ...shot.frames,
+          [role]: {
+            url,
+            prompt: promptData.prompt.trim(),
+            refImages,
+            refLabels,
+            generatedAt: new Date().toISOString(),
+          }
+        }
+      }
+      // 连贯性：end 帧自动同步到下一镜 start
+      if (role === 'end' && shotIndex + 1 < storyboardData.length) {
+        const nextShot = storyboardData[shotIndex + 1]
+        next[shotIndex + 1] = {
+          ...nextShot,
+          frames: {
+            ...nextShot.frames,
+            start: {
+              url,
+              prompt: nextShot.frames?.start?.prompt || '',
+              sharedFrom: `shot:${shotIndex}:end`,
+              generatedAt: new Date().toISOString(),
+            }
+          }
+        }
+      }
+      setStoryboardData(next)
+      try {
+        if (currentProject) {
+          await axios.put(`/api/projects/${currentProject.id}`, {
+            storyboardData: JSON.stringify(next),
+          }, { timeout: 30000 })
+        }
+      } catch (e) { console.warn('Auto-save frame failed:', e) }
+    } catch (e) {
+      console.error('生成帧图失败:', e)
+      const msg = e.code === 'ECONNABORTED' ? '生成超时，请重试' : (e.message || '生成失败')
+      alert(`生成帧图失败：${msg}`)
+    }
+    setFrameLoading(s => ({ ...s, [key]: false }))
+  }
+
+  /**
+   * 批量生成所有分镜的帧图提示词（左面板一键触发）
+   */
+  const generateAllShotPrompts = async () => {
+    if (!storyboardData?.length) return
+    for (let si = 0; si < storyboardData.length; si++) {
+      await generateShotPrompts(si)
     }
   }
 
@@ -1828,7 +1967,8 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
           storyText: storyContent,
           currentStoryboard: JSON.stringify(shots),
           durationType,
-          defectNotes: remainingDefects.join('\n')
+          defectNotes: remainingDefects.join('\n'),
+          model: aiModel
         }, { timeout: 300000 })
         const text = cleanJsonString(resp.data?.content || '')
         const data = JSON.parse(text)
@@ -1893,8 +2033,9 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
         const resp = await axios.post('/api/ai/storyboard/keyframes', {
           shot: JSON.stringify(shot),
           refImages: JSON.stringify(refImages),
-          defectNotes
-        }, { timeout: 180000 })
+          defectNotes,
+          model: aiModel
+        }, { timeout: 600000 })
         const text = cleanJsonString(resp.data?.content || '')
         const data = JSON.parse(text)
         keyframes = Array.isArray(data) ? data : (Object.values(data).find(v => Array.isArray(v)) || [])
@@ -1973,7 +2114,8 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       const resp = await axios.post('/api/ai/storyboard/review-keyframes', {
         shot: JSON.stringify(shot),
         keyframes: JSON.stringify(keyframes),
-        library: JSON.stringify(library)
+        library: JSON.stringify(library),
+        model: aiModel
       }, { timeout: 180000 })
       const text = cleanJsonString(resp.data?.content || '')
       const data = JSON.parse(text)
@@ -2069,7 +2211,8 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       const response = await axios.post('/api/ai/storyboard/regenerate', {
         storyText: storyContent,
         currentStoryboard: JSON.stringify(storyboardData),
-        durationType
+        durationType,
+        model: aiModel
       }, { timeout: 300000 })
       const text = cleanJsonString(response.data?.content || '')
       const data = JSON.parse(text)
@@ -2156,6 +2299,7 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
         size: '1024x576',
         mode: hasRef ? 'i2i' : 't2i',
         refImages: refImages.filter(Boolean),
+        model: aiModel,
       }, { timeout: 300000 })
 
       const url = response.data?.url
@@ -2385,7 +2529,7 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
     setBatchTaskId(null)
     setTimeout(async () => {
       try {
-        const res = await axios.post('/api/ai/image/batch', { jobs }, { timeout: 10000 })
+        const res = await axios.post('/api/ai/image/batch', { jobs, model: aiModel }, { timeout: 10000 })
         setBatchTaskId(res.data.taskId)
       } catch (e) {
         alert('提交批量任务失败：' + (e.message || '未知错误'))
@@ -2436,7 +2580,10 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
 
       <div className="max-w-6xl mx-auto px-4 lg:px-8 py-8">
         <div className="mb-8">
-          <h1 className="text-2xl lg:text-3xl font-bold text-text-primary mb-2">分镜制作</h1>
+          <div className="flex items-center gap-3 mb-2">
+            <h1 className="text-2xl lg:text-3xl font-bold text-text-primary">分镜制作</h1>
+            <ModelToggle aiModel={aiModel} setAiModel={setAiModel} />
+          </div>
           <p className="text-text-secondary">AI智能生成漫剧分镜脚本</p>
         </div>
 
@@ -2452,14 +2599,23 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-text-secondary font-medium">AI 正在生成分镜</span>
+                <span className="text-text-secondary font-medium">
+                  {aiModel === 'doubao' ? '豆包专家模式正在思考中' : 'AI 正在生成分镜'}
+                </span>
                 <span className="flex gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0s' }}></span>
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0.2s' }}></span>
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0.4s' }}></span>
                 </span>
               </div>
-              <p className="text-xs text-text-muted">正在构思镜头语言、运镜节奏与画面构图...</p>
+              {aiModel === 'doubao' ? (
+                <div className="text-center space-y-1">
+                  <p className="text-xs text-amber-400 font-medium">预计需要1-5分钟，请耐心等待</p>
+                  <p className="text-xs text-text-muted">浏览器已在后台自动打开，AI正在分析剧情并生成分镜脚本</p>
+                </div>
+              ) : (
+                <p className="text-xs text-text-muted">正在构思镜头语言、运镜节奏与画面构图...</p>
+              )}
             </div>
           </div>
         )}
@@ -2541,14 +2697,23 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
                 </button>
 
                 {storyboardData?.length > 0 && (
-                  <button
-                    onClick={batchGenerateKeyframes}
-                    disabled={batchProgress.status === 'running'}
-                    className="w-full mt-3 px-4 py-3 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all duration-200 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white hover:from-emerald-600 hover:to-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Rocket className="w-4 h-4" />
-                    一键批量生成关键帧
-                  </button>
+                  <>
+                    <button
+                      onClick={generateAllShotPrompts}
+                      className="w-full mt-3 px-4 py-3 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all duration-200 bg-gradient-to-r from-amber-500 to-amber-600 text-white hover:from-amber-600 hover:to-amber-700"
+                    >
+                      <Terminal className="w-4 h-4" />
+                      一键批量生成帧图提示词
+                    </button>
+                    <button
+                      onClick={batchGenerateKeyframes}
+                      disabled={batchProgress.status === 'running'}
+                      className="w-full mt-3 px-4 py-3 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all duration-200 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white hover:from-emerald-600 hover:to-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Rocket className="w-4 h-4" />
+                      一键批量生成关键帧
+                    </button>
+                  </>
                 )}
 
                 {/* 分镜提示词面板（可编辑/可重新生成） */}
@@ -2613,7 +2778,6 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
                 const refDisplay = shotRefs && shotRefs.length > 0 
                   ? shotRefs.map((l, i) => `图${i + 1}：${l.replace('角色:', '').replace('场景:', '').replace('道具:', '')}`).join(' ')
                   : ''
-                const hasFramePrompts = segs.some(s => s.frame_prompt)
                 return (
                   <div key={index} className="bg-bg-elevated border border-border-default rounded-xl overflow-hidden">
                     <div className="px-4 py-3 border-b border-border-default flex items-center justify-between">
@@ -2678,47 +2842,79 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
                             ))}
                           </div>
                         </details>
-                        {/* 帧图提示词 */}
-                        {hasFramePrompts && (
-                          <details className="border-t border-border-default">
-                            <summary className="px-4 py-2 cursor-pointer text-xs font-medium text-text-primary hover:bg-bg-surface flex items-center justify-between list-none">
-                              <span>帧图提示词（{segs.filter(s => s.frame_prompt).length}段）{refDisplay ? <span className="text-text-muted ml-2 font-normal text-[10px]">参考图：{refDisplay}</span> : <span className="text-amber-500 ml-2 font-normal text-[10px]">⚠无参考图</span>}</span>
-                              <ChevronDown className="w-4 h-4 text-text-muted" />
-                            </summary>
-                            <div className="p-3 bg-bg-page text-[11px] font-mono leading-relaxed border-t border-border-default max-h-80 overflow-y-auto">
-                              {shotRefs && shotRefs.length > 0 && (
-                                <div className="mb-3 pb-2 border-b border-border-default text-[10px] text-text-secondary">
-                                  参考图：{shotRefs.map((l, i) => `图${i + 1}：${l.replace('角色:', '').replace('场景:', '').replace('道具:', '')}`).join('  ')}
-                                </div>
+                        {/* 帧图提示词（Path 2：先生成提示词 → 用户可编辑 → 再生成帧图） */}
+                        <div className="border-t border-border-default">
+                          {/* 标题栏 + 生成按钮 */}
+                          <div className="px-4 py-2 flex items-center justify-between bg-bg-surface/50">
+                            <span className="text-xs font-medium text-text-primary flex items-center gap-1.5">
+                              <Terminal className="w-3.5 h-3.5 text-amber-500" />
+                              帧图提示词
+                              {refDisplay && <span className="text-text-muted font-normal text-[10px] ml-1">参考图：{refDisplay}</span>}
+                              {!refDisplay && <span className="text-amber-500 font-normal text-[10px] ml-1">⚠无参考图</span>}
+                            </span>
+                            <button
+                              onClick={() => generateShotPrompts(index)}
+                              disabled={shotPrompts[index]?._generating}
+                              className="px-3 py-1 rounded text-[10px] font-medium flex items-center gap-1 bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50"
+                            >
+                              {shotPrompts[index]?._generating ? (
+                                <><RefreshCw className="w-3 h-3 animate-spin" />生成中...</>
+                              ) : (
+                                <><Terminal className="w-3 h-3" />生成帧图提示词</>
                               )}
-                              {segs.map((seg, si) => (
-                                seg.frame_prompt && (
-                                  <div key={si} className="mb-3 last:mb-0 pb-3 last:pb-0 border-b last:border-0 border-border-default">
-                                    <div className="flex items-center justify-between mb-1">
-                                      <span className="text-[10px] text-amber-500 font-medium">段 {si + 1}</span>
-                                      <button
-                                        onClick={() => {
-                                          const text = [refDisplay ? `参考图：${refDisplay}` : '', seg.frame_prompt].filter(Boolean).join('\n')
-                                          navigator.clipboard.writeText(text)
-                                          alert('已复制')
-                                        }}
-                                        className="px-2 py-0.5 rounded text-[10px] font-medium flex items-center gap-1 bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default"
-                                      >
-                                        <Copy className="w-3 h-3" />
-                                      </button>
-                                    </div>
-                                    <textarea
-                                      value={seg.frame_prompt}
-                                      onChange={e => updateFramePrompt(index, si, e.target.value)}
-                                      className="w-full bg-bg-elevated text-[11px] text-text-secondary leading-relaxed resize-y border border-border-default rounded p-2 focus:outline-none focus:border-primary"
-                                      rows={5}
-                                    />
+                            </button>
+                          </div>
+                          {/* 提示词错误提示 */}
+                          {shotPrompts[index]?._error && (
+                            <div className="px-4 py-1 text-[10px] text-red-500 bg-red-50">{shotPrompts[index]._error}</div>
+                          )}
+                          {/* 帧提示词编辑器（每帧一个可编辑 textarea） */}
+                          {roles.map((role, ri) => {
+                            const sp = shotPrompts[index]?.[role]
+                            const spPrompt = sp?.prompt || ''
+                            const spStatus = sp?.status || 'empty'
+                            const f = shot.frames?.[role]
+                            const fKey = `frame:${index}:${role}`
+                            const isGen = frameLoading[fKey]
+                            return (
+                              <div key={role} className="px-4 py-2 border-t border-border-default/50">
+                                <div className="flex items-center justify-between mb-1.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className={`w-2 h-2 rounded-full ${spStatus === 'ready' ? 'bg-emerald-400' : spStatus === 'generating' ? 'bg-amber-400 animate-pulse' : 'bg-gray-300'}`}></span>
+                                    <span className="text-[10px] font-medium text-text-secondary">{ROLE_META[role]?.label || role}</span>
+                                    <span className="text-[9px] text-text-muted">{ROLE_META[role]?.sub}</span>
                                   </div>
-                                )
-                              ))}
-                            </div>
-                          </details>
-                        )}
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      onClick={() => {
+                                        const text = [refDisplay ? `参考图：${refDisplay}` : '', spPrompt].filter(Boolean).join('\n')
+                                        if (text.trim()) { navigator.clipboard.writeText(text); alert('已复制到剪贴板') }
+                                        else { alert('提示词为空，请先生成') }
+                                      }}
+                                      className="px-2 py-0.5 rounded text-[10px] font-medium flex items-center gap-1 bg-bg-elevated text-text-secondary hover:text-text-primary border border-border-default"
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                </div>
+                                <textarea
+                                  value={spPrompt}
+                                  onChange={(e) => {
+                                    const val = e.target.value
+                                    setShotPrompts(prev => ({
+                                      ...prev,
+                                      [index]: { ...(prev[index] || {}), [role]: { ...(prev[index]?.[role] || {}), prompt: val, status: val.trim() ? 'edited' : 'empty' } }
+                                    }))
+                                  }}
+                                  placeholder={`点击上方「生成帧图提示词」按钮，为 ${ROLE_META[role]?.label || role} 生成提示词，或手动输入...`}
+                                  className="w-full bg-bg-page text-[11px] text-text-primary font-mono leading-relaxed resize-y border border-border-default rounded p-2 focus:outline-none focus:border-amber-400"
+                                  rows={4}
+                                  style={{ minHeight: '80px' }}
+                                />
+                              </div>
+                            )
+                          })}
+                        </div>
                       </>
                     )}
 
@@ -2728,8 +2924,6 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
                           const f = shot.frames?.[role]
                           const fKey = `frame:${index}:${role}`
                           const isGen = frameLoading[fKey]
-                          const fPrompt = segs[ri]?.frame_prompt || f?.prompt || ''
-                          const promptReady = !!fPrompt.trim()
                           return (
                             <div key={role} className="flex-1 flex flex-col items-center gap-1">
                               <div
@@ -2755,12 +2949,12 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
                               </div>
                               <div className="w-full flex items-center gap-1">
                                 <button
-                                  onClick={() => generateFrame(index, role)}
-                                  disabled={isGen || !promptReady}
-                                  title={!promptReady ? '缺少 frame_prompt' : f?.url ? `重新生成（参考图×${shotRefs?.length || 0}）` : `生成（参考图×${shotRefs?.length || 0}）`}
-                                  className={`flex-1 py-1.5 rounded text-[10px] font-medium flex items-center justify-center gap-1 transition-all ${isGen ? 'bg-primary/80 text-text-inverse cursor-wait' : f?.url ? 'bg-bg-surface text-text-secondary border border-border-default hover:border-primary' : 'bg-primary text-text-inverse hover:bg-primary-hover'} disabled:opacity-50 disabled:cursor-not-allowed`}
+                                  onClick={() => generateImageFromPrompt(index, role)}
+                                  disabled={isGen}
+                                  title={f?.url ? `使用编辑后的提示词重新生成（参考图×${shotRefs?.length || 0}）` : `使用编辑后的提示词生成（参考图×${shotRefs?.length || 0}）`}
+                                  className={`flex-1 py-1.5 rounded text-[10px] font-medium flex items-center justify-center gap-1 transition-all ${isGen ? 'bg-amber-400 text-white cursor-wait' : f?.url ? 'bg-amber-500 text-white hover:bg-amber-600' : 'bg-amber-500 text-white hover:bg-amber-600'} disabled:opacity-50 disabled:cursor-not-allowed`}
                                 >
-                                  {isGen ? <><RefreshCw className="w-3 h-3 animate-spin" />生成中...</> : f?.url ? '重新生成' : '生成'}
+                                  {isGen ? <><RefreshCw className="w-3 h-3 animate-spin" />生成中...</> : f?.url ? '重新生成帧图' : '生成帧图'}
                                 </button>
                                 {f?.url && !isGen && (
                                   <>

@@ -16,6 +16,7 @@ public class WebClientConfig {
     @Bean
     public WebClient webClient() {
         HttpClient httpClient = HttpClient.create()
+                .resolver(io.netty.resolver.DefaultAddressResolverGroup.INSTANCE)
                 .responseTimeout(Duration.ofMinutes(3))
                 .option(io.netty.channel.ChannelOption.CONNECT_TIMEOUT_MILLIS, 60000)
                 .wiretap("reactor.netty.http.client.HttpClient",

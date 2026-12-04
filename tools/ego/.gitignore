@@ -1,0 +1,6 @@
+# doubao-ask.mjs 运行时临时文件（Java 端写/读，不入库）
+_prompt.txt
+_reply.txt
+_done.txt
+_debug.log
+_ask.sh

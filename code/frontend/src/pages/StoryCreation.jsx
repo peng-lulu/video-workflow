@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
 import { Sparkles, ChevronRight, ChevronLeft, Save, RotateCcw, FileText, BookOpen, Settings, Layout, PenTool, Check, Upload, MessageSquare } from 'lucide-react'
 import axios from 'axios'
+import ModelToggle from '../components/ModelToggle'
 
 export default function StoryCreation({ currentProject, onNavigate, onSave }) {
+  const [aiModel, setAiModel] = useState('agnes')
   const [currentStep, setCurrentStep] = useState(1)
   const [storyContent, setStoryContent] = useState('')
   const [genreList, setGenreList] = useState('')
@@ -116,7 +118,7 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
     setLoading(true)
     setError('')
     try {
-      const response = await axios.post('/api/ai/story/step1/genres', {}, { timeout: 180000 })
+      const response = await axios.post('/api/ai/story/step1/genres', { model: aiModel }, { timeout: 180000 })
       setGenreList(response.data.content)
     } catch (err) {
       const msg = err.code === 'ECONNABORTED'
@@ -134,7 +136,8 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
     try {
       const payload = {
         ...config,
-        projectDesc: projectDesc
+        projectDesc: projectDesc,
+        model: aiModel
       }
       const response = await axios.post('/api/ai/story/step3/framework', payload, { timeout: 300000 })
       setFramework(response.data.content)
@@ -160,7 +163,8 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
       setGenStage('正在生成全案框架…')
       const fwResp = await axios.post('/api/ai/story/step3/framework', {
         ...config,
-        projectDesc: buildProjectDesc(req)
+        projectDesc: buildProjectDesc(req),
+        model: aiModel
       }, { timeout: 300000 })
       const fw = fwResp.data.content
       setFramework(fw)
@@ -170,7 +174,8 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
       setGenStage('正在创作剧本正文…')
       const draftResp = await axios.post('/api/ai/story/step4/draft', {
         framework: fw,
-        projectDesc: buildProjectDesc(req)
+        projectDesc: buildProjectDesc(req),
+        model: aiModel
       }, { timeout: 180000 })
       const draft = draftResp.data.content
       setStoryContent(draft)
@@ -196,7 +201,8 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
     try {
       const response = await axios.post('/api/ai/story/step4/draft', {
         framework,
-        projectDesc: projectDesc
+        projectDesc: projectDesc,
+        model: aiModel
       }, { timeout: 180000 })
       setStoryContent(response.data.content)
       // 草稿生成后保存 currentStep=5 (表示故事创作整体完成，下次进入素材提取)
@@ -223,7 +229,8 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
       const response = await axios.post('/api/ai/story/step4/revise', {
         currentDraft: storyContent,
         revisionNotes: currentNotes,
-        framework
+        framework,
+        model: aiModel
       }, { timeout: 300000 })
       const newContent = response.data.content
       setStoryContent(newContent)
@@ -634,9 +641,12 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
           <div className="lg:w-1/3">
             <div className="sticky top-24">
               <h1 className="text-xl font-bold text-text-primary mb-1.5">故事创作</h1>
-              <p className="text-sm text-text-secondary mb-6">
-                {requirement ? '基于需求卡生成可拍摄的剧本正文' : '按照五步流程，创作出爆款漫剧小说'}
-              </p>
+              <div className="flex items-center gap-3 mb-1.5">
+                <p className="text-sm text-text-secondary">
+                  {requirement ? '基于需求卡生成可拍摄的剧本正文' : '按照五步流程，创作出爆款漫剧小说'}
+                </p>
+                <ModelToggle aiModel={aiModel} setAiModel={setAiModel} />
+              </div>
 
               <div className="flex items-center justify-between mb-6 pb-4 border-b border-border-default">
                 {steps.map((step, index) => {

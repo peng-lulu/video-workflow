@@ -9,7 +9,14 @@
       "canvasData": {
         "x": 0,
         "y": 461,
-        "group": 0
+        "group": 0,
+        "layoutSnapshot": {
+          "version": 1,
+          "contentHeight": 2002,
+          "viewportWidth": 1440,
+          "sourceHash": "fnv1a-a8d66aea",
+          "measuredAt": 1785930919934
+        }
       },
       "devMetadata": {
         "htmlSrc": "pages/home.html",
@@ -56,7 +63,14 @@
       "canvasData": {
         "x": 620,
         "y": 461,
-        "group": 0
+        "group": 0,
+        "layoutSnapshot": {
+          "version": 1,
+          "contentHeight": 1494,
+          "viewportWidth": 1440,
+          "sourceHash": "fnv1a-8c4c996f",
+          "measuredAt": 1785930919934
+        }
       },
       "devMetadata": {
         "htmlSrc": "pages/workspace.html",
@@ -98,7 +112,14 @@
       "canvasData": {
         "x": 0,
         "y": 0,
-        "group": 0
+        "group": 0,
+        "layoutSnapshot": {
+          "version": 1,
+          "contentHeight": 900,
+          "viewportWidth": 1440,
+          "sourceHash": "fnv1a-e8462f3a",
+          "measuredAt": 1786064771396
+        }
       },
       "devMetadata": {
         "htmlSrc": "pages/story-creation.html",
@@ -149,7 +170,14 @@
       "canvasData": {
         "x": 620,
         "y": 0,
-        "group": 0
+        "group": 0,
+        "layoutSnapshot": {
+          "version": 1,
+          "contentHeight": 1191,
+          "viewportWidth": 1440,
+          "sourceHash": "fnv1a-55abc7fa",
+          "measuredAt": 1785930919934
+        }
       },
       "devMetadata": {
         "htmlSrc": "pages/asset-extraction.html",
@@ -191,7 +219,14 @@
       "canvasData": {
         "x": 1240,
         "y": 461,
-        "group": 0
+        "group": 0,
+        "layoutSnapshot": {
+          "version": 1,
+          "contentHeight": 1020,
+          "viewportWidth": 1440,
+          "sourceHash": "fnv1a-45f00fa4",
+          "measuredAt": 1785930919934
+        }
       },
       "devMetadata": {
         "htmlSrc": "pages/storyboard.html",
@@ -233,7 +268,14 @@
       "canvasData": {
         "x": 1860,
         "y": 461,
-        "group": 0
+        "group": 0,
+        "layoutSnapshot": {
+          "version": 1,
+          "contentHeight": 993,
+          "viewportWidth": 1440,
+          "sourceHash": "fnv1a-4bf32405",
+          "measuredAt": 1785930919934
+        }
       },
       "devMetadata": {
         "htmlSrc": "pages/video-generation.html",
@@ -274,7 +316,11 @@
       "createdAt": 1751548800000,
       "canvasData": {
         "x": 0,
-        "y": 1159
+        "y": 1159,
+        "naturalSize": {
+          "width": 1368,
+          "height": 768
+        }
       },
       "devMetadata": {
         "imageSrc": "assets/hero-home.jpg"
@@ -288,7 +334,11 @@
       "createdAt": 1751548800000,
       "canvasData": {
         "x": 620,
-        "y": 1159
+        "y": 1159,
+        "naturalSize": {
+          "width": 1368,
+          "height": 768
+        }
       },
       "devMetadata": {
         "imageSrc": "assets/feature-workspace.jpg"
@@ -302,7 +352,11 @@
       "createdAt": 1751548800000,
       "canvasData": {
         "x": 1240,
-        "y": 1159
+        "y": 1159,
+        "naturalSize": {
+          "width": 1368,
+          "height": 768
+        }
       },
       "devMetadata": {
         "imageSrc": "assets/feature-story.jpg"
@@ -316,7 +370,11 @@
       "createdAt": 1751548800000,
       "canvasData": {
         "x": 1860,
-        "y": 1159
+        "y": 1159,
+        "naturalSize": {
+          "width": 1368,
+          "height": 768
+        }
       },
       "devMetadata": {
         "imageSrc": "assets/feature-video.jpg"

@@ -42,7 +42,20 @@ pavo_raw.json
 pavo_clean.txt
 pavo_text.txt
 pavo-ai-agent/
+.pavo/
+.workbuddy/
+
+# Scratch scripts
+test-script.js
 
 # Outputs
 outputs/
 media/
+
+# Local binaries (large, machine-specific) — copied from D:\cli\bin
+tools/bin/*.exe
+
+# Keep the start/build scripts (they were caught by the *.bat rule above)
+!scripts/*.bat
+!code/*.bat
+!code/*.ps1

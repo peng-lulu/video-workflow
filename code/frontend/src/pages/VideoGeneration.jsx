@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Sparkles, Play, Film, Image, Video, Loader2, ChevronRight, RotateCcw, ArrowLeft, Wand2, Rewind, FastForward, SkipBack, SkipForward, Download, Check, ChevronDown } from 'lucide-react'
 import axios from 'axios'
+import ModelToggle from '../components/ModelToggle'
 import { useTaskProgress } from '../hooks/useTaskProgress'
 import BatchProgress from '../components/BatchProgress'
 
@@ -205,6 +206,7 @@ function extractActionFromPrompt(prompt) {
 }
 
 export default function VideoGeneration({ currentProject, onNavigate }) {
+  const [aiModel, setAiModel] = useState('agnes')
   const [storyboardData, setStoryboardData] = useState(null)
   const [videoClips, setVideoClips] = useState({})  // { [shotId]: { url, duration, prompt, status } }
   const [loading, setLoading] = useState({})  // { [shotId]: true/false }
@@ -278,6 +280,7 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
         numFrames,
         frameRate: 24,
         firstFrameUrl,
+        model: aiModel,
       }, { timeout: 300000 })
       const url = response.data?.url
       if (!url) throw new Error('未获取到视频 URL')
@@ -457,7 +460,10 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
         {/* 顶部标题 + 概览 */}
         <div className="mb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl lg:text-3xl font-bold text-text-primary mb-2">视频生成</h1>
+            <div className="flex items-center gap-3 mb-2">
+              <h1 className="text-2xl lg:text-3xl font-bold text-text-primary">视频生成</h1>
+              <ModelToggle aiModel={aiModel} setAiModel={setAiModel} />
+            </div>
             <p className="text-text-secondary text-sm">
               每个分镜用全部关键帧（首帧 → 中间帧 → 尾帧，按 AI 评估的复杂度智能张数）按动作流生成视频片段
             </p>
