@@ -1756,7 +1756,7 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
    * 为单个分镜生成帧图提示词（Path 2 核心函数）
    * 生成后存入 shotPrompts 状态，用户可编辑，再点"生成帧图"生成图片
    */
-  const generateShotPrompts = async (shotIndex) => {
+  const generateShotPrompts = async (shotIndex, saveToDb = true) => {
     const shot = storyboardData?.[shotIndex]
     if (!shot) return
     // 设置所有帧为 generating 状态
@@ -1787,6 +1787,19 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
         next[shotIndex] = { ...next[shotIndex], frames: frameData.frames }
         return next
       })
+      // 单镜生成：落库保存（批量由 generateAllShotPrompts 末尾统一存，故传 saveToDb=false）
+      if (saveToDb && currentProject) {
+        const updated = [...storyboardData]
+        updated[shotIndex] = { ...updated[shotIndex], frames: frameData.frames }
+        try {
+          await axios.put(`/api/projects/${currentProject.id}`, {
+            storyboardData: JSON.stringify(updated),
+          }, { timeout: 30000 })
+          if (onSave) onSave({ ...currentProject, storyboardData: JSON.stringify(updated) })
+        } catch (e) {
+          console.warn('单镜生成帧图提示词后保存失败:', e)
+        }
+      }
       return frameData.frames
     } catch (e) {
       console.error('生成帧图提示词失败:', e)
@@ -1885,7 +1898,7 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
     if (!storyboardData?.length) return
     const updated = [...storyboardData]
     for (let si = 0; si < storyboardData.length; si++) {
-      const frames = await generateShotPrompts(si)
+      const frames = await generateShotPrompts(si, false)
       if (frames) updated[si] = { ...updated[si], frames }
     }
     // 全部生成完，落库保存（否则刷新即丢）
