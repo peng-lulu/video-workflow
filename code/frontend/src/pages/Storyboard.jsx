@@ -1787,12 +1787,14 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
         next[shotIndex] = { ...next[shotIndex], frames: frameData.frames }
         return next
       })
+      return frameData.frames
     } catch (e) {
       console.error('生成帧图提示词失败:', e)
       setShotPrompts(prev => ({
         ...prev,
         [shotIndex]: { ...(prev[shotIndex] || {}), _generating: false, _error: e.message }
       }))
+      return null
     }
   }
 
@@ -1881,8 +1883,21 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
    */
   const generateAllShotPrompts = async () => {
     if (!storyboardData?.length) return
+    const updated = [...storyboardData]
     for (let si = 0; si < storyboardData.length; si++) {
-      await generateShotPrompts(si)
+      const frames = await generateShotPrompts(si)
+      if (frames) updated[si] = { ...updated[si], frames }
+    }
+    // 全部生成完，落库保存（否则刷新即丢）
+    try {
+      if (currentProject) {
+        await axios.put(`/api/projects/${currentProject.id}`, {
+          storyboardData: JSON.stringify(updated),
+        }, { timeout: 30000 })
+        if (onSave) onSave({ ...currentProject, storyboardData: JSON.stringify(updated) })
+      }
+    } catch (e) {
+      console.warn('批量生成帧图提示词后保存失败:', e)
     }
   }
 
