@@ -1577,18 +1577,25 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
     return `你是 Seedance 导演。为以下剧本生成分镜脚本，输出 JSON 数组。\n\n【剧本】\n${storyText}\n\n—— 导演工作流 ——\n为每个分镜先确定一个【核心意图】——1-4个字的情绪方向，然后让 frame、lens、movement、lighting 全部服务这个意图。\n\nJSON 字段：\nid, coreIntent, shotType, duration, complexity, character, scene, props, action, environment, timeline, segments(每段 time/design(导演自然语言)/dialogue/lighting)\n\n拆镜规则：场景变化=新镜、对话切换=新镜、情绪转折=新镜。单镜≤${maxD}。纯 JSON。`
   }
 
-  // 标记已存在帧图的提示词状态
+  // 标记已存在帧图的提示词状态，并把已落库的提示词灌回 shotPrompts（否则加载后文本框全空）
   const markExistingPrompts = (data) => {
     const status = {}
+    const prompts = {}
     data?.forEach((shot, si) => {
       const roles = buildKeyframeRoles(shot.keyframeCount || 3)
+      const shotMap = {}
       roles.forEach(role => {
         const f = shot.frames?.[role]
         const k = `prompt:${si}:${role}`
         status[k] = (f && (f.url || f.prompt)) ? 'ready' : 'pending'
+        if (f?.prompt && f.prompt.trim()) {
+          shotMap[role] = { prompt: f.prompt, status: 'ready' }
+        }
       })
+      if (Object.keys(shotMap).length) prompts[si] = shotMap
     })
     setFramePromptStatus(prev => ({ ...prev, ...status }))
+    setShotPrompts(prev => ({ ...prev, ...prompts }))
   }
 
   const generateStoryboard = async () => {
@@ -1781,16 +1788,26 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
         ...prev,
         [shotIndex]: { ...promptMap, _generating: false, _error: null }
       }))
+      // 合并 frames：保留已有的 url/refImages（重新生成提示词不能丢已生成的图）
+      const prevFrames = shot.frames || {}
+      const mergedFrames = {}
+      Object.keys(frameData.frames || {}).forEach(role => {
+        mergedFrames[role] = {
+          ...prevFrames[role],
+          ...frameData.frames[role],
+          url: prevFrames[role]?.url || '',  // 显式保留原图 url
+        }
+      })
       // 同步更新 storyboardData.frames（兼容旧逻辑）
       setStoryboardData(prev => {
         const next = [...prev]
-        next[shotIndex] = { ...next[shotIndex], frames: frameData.frames }
+        next[shotIndex] = { ...next[shotIndex], frames: mergedFrames }
         return next
       })
       // 单镜生成：落库保存（批量由 generateAllShotPrompts 末尾统一存，故传 saveToDb=false）
       if (saveToDb && currentProject) {
         const updated = [...storyboardData]
-        updated[shotIndex] = { ...updated[shotIndex], frames: frameData.frames }
+        updated[shotIndex] = { ...updated[shotIndex], frames: mergedFrames }
         try {
           await axios.put(`/api/projects/${currentProject.id}`, {
             storyboardData: JSON.stringify(updated),
@@ -1800,7 +1817,7 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
           console.warn('单镜生成帧图提示词后保存失败:', e)
         }
       }
-      return frameData.frames
+      return mergedFrames
     } catch (e) {
       console.error('生成帧图提示词失败:', e)
       setShotPrompts(prev => ({
