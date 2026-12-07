@@ -40,6 +40,11 @@ public class WebConfig implements WebMvcConfigurer {
         String doubaoVideoPath = mediaDirs.getBase().resolve("doubao-video").toAbsolutePath().toString();
         registry.addResourceHandler("/media/doubao-video/**")
                 .addResourceLocations("file:" + doubaoVideoPath + "/");
+
+        // 映射 /media/qwen-video/**（千问 HappyHorse 生成的视频）
+        String qwenVideoPath = mediaDirs.getBase().resolve("qwen-video").toAbsolutePath().toString();
+        registry.addResourceHandler("/media/qwen-video/**")
+                .addResourceLocations("file:" + qwenVideoPath + "/");
     }
 
     @Bean

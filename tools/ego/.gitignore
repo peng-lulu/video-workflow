@@ -18,4 +18,9 @@ _q_prompt.txt
 _q_reply.txt
 _q_done.txt
 _qask.sh
-_q_debug.log
+_q_debug.log_qv_prompt.txt
+_qv_refs.txt
+_qv_outdir.txt
+_qv_result.txt
+_qvask.sh
+_qv_debug.log

@@ -87,6 +87,15 @@ public class AiController {
             return doubaoClient.generateVideo(prompt, outputDir, refs)
                     .map(localPath -> "/media/doubao-video/" + Path.of(localPath).getFileName().toString());
         }
+        if ("qwen".equals(model)) {
+            String outputDir = mediaDirs.getBase().resolve("qwen-video").toString();
+            java.util.List<String> refs = new java.util.ArrayList<>();
+            String localFrame = resolveMediaToLocal(firstFrameUrl);
+            if (localFrame != null) refs.add(localFrame);
+            log.info("[routeVideo] 使用千问视频(ego/HappyHorse), promptLen={}, refCount={}", prompt.length(), refs.size());
+            return doubaoClient.generateQwenVideo(prompt, outputDir, refs)
+                    .map(localPath -> "/media/qwen-video/" + Path.of(localPath).getFileName().toString());
+        }
         return null;
     }
 
