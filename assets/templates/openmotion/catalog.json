@@ -1,0 +1,189 @@
+{
+  "schemaVersion": "1.0",
+  "library": "openmotion-local",
+  "description": "本地模板库——从 nexu-io/openmotion 开源仓库精选，本地 headless Chrome 渲染，零 PAT 依赖",
+  "templates": [
+    {
+      "id": "motion-studies",
+      "name": "生成式运动研究",
+      "styleTags": ["generative", "motion-design", "abstract", "dark"],
+      "source": "examples/motion-studies",
+      "render": {
+        "type": "motion",
+        "width": 1280,
+        "height": 720,
+        "fps": 24,
+        "duration": 31.96,
+        "protocol": "window.__timelines.main.render(t)",
+        "needsGsap": true
+      },
+      "fields": [
+        { "name": "brandWord", "label": "品牌词（结尾落版）", "required": false, "default": "OpenDesign" }
+      ],
+      "path": "motion-studies"
+    },
+    {
+      "id": "brand-anthropic",
+      "name": "品牌色板研究 · Anthropic 风",
+      "styleTags": ["brand", "palette", "color-study", "clean"],
+      "source": "examples/brand-studies/anthropic",
+      "render": {
+        "type": "motion",
+        "width": 960,
+        "height": 540,
+        "fps": 24,
+        "duration": 5,
+        "protocol": "window.__timelines.main.render(t)",
+        "needsGsap": true
+      },
+      "fields": [
+        { "name": "brand", "label": "品牌名", "required": true, "default": "OpenMotion" },
+        { "name": "stamp", "label": "场景标签", "required": false, "default": "Color study / 01" },
+        { "name": "panelHeader", "label": "面板标题", "required": false, "default": "Brand palette" },
+        { "name": "headline", "label": "主标题", "required": false, "default": "Cut in<br>full color." }
+      ],
+      "path": "brand-anthropic"
+    },
+    {
+      "id": "brand-stripe",
+      "name": "品牌动效卡 · Stripe 风",
+      "styleTags": ["brand", "motion-card", "interface", "warm"],
+      "source": "examples/brand-studies/stripe",
+      "render": {
+        "type": "motion",
+        "width": 960,
+        "height": 540,
+        "fps": 24,
+        "duration": 5,
+        "protocol": "window.__timelines.main.render(t)",
+        "needsGsap": true
+      },
+      "fields": [
+        { "name": "launchText", "label": "启动按钮文字", "required": true, "default": "▧ &nbsp; Frame a shot" },
+        { "name": "toplineText", "label": "顶栏文字", "required": false, "default": "◈ &nbsp; Frame a shot" },
+        { "name": "cardLabel", "label": "卡片标签", "required": false, "default": "OM FILM &nbsp; / &nbsp; COAST 03" },
+        { "name": "sceneLabel", "label": "场景字段标签", "required": false, "default": "Scene name" },
+        { "name": "sceneValue", "label": "场景值", "required": false, "default": "Coast study" },
+        { "name": "format1", "label": "格式选项1", "required": false, "default": "Landscape<br>Wide release print." },
+        { "name": "format2", "label": "格式选项2", "required": false, "default": "Portrait<br>Vertical release print." },
+        { "name": "footerBtn", "label": "底部按钮", "required": false, "default": "Frame a shot" },
+        { "name": "statNumber", "label": "统计数字", "required": false, "default": "03" },
+        { "name": "statTitle", "label": "统计标题", "required": false, "default": "Coast study<br>OpenMotion Films" }
+      ],
+      "path": "brand-stripe"
+    },
+    {
+      "id": "card-twitter",
+      "name": "Twitter 金句分享卡",
+      "styleTags": ["social-card", "quote", "dark", "warm"],
+      "source": "library/design/templates/card-twitter",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 900,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["tailwindcss", "google-fonts"]
+      },
+      "fields": [
+        { "name": "tag", "label": "标签", "required": false, "default": "✦ Quote" },
+        { "name": "brand", "label": "品牌名", "required": true, "default": "html-anything" },
+        { "name": "quote1", "label": "金句前半", "required": true, "default": "Markdown 是给" },
+        { "name": "quoteEm1", "label": "金句强调词1", "required": false, "default": "作者" },
+        { "name": "quote2", "label": "金句中段", "required": false, "default": "爽的," },
+        { "name": "quote3", "label": "金句后半起", "required": false, "default": "HTML 是给" },
+        { "name": "quoteEm2", "label": "金句强调词2", "required": false, "default": "读者" },
+        { "name": "quote4", "label": "金句结尾", "required": false, "default": "爽的。" },
+        { "name": "author", "label": "作者名", "required": true, "default": "Tom Pan" },
+        { "name": "authorBio", "label": "作者简介", "required": false, "default": "@tompan · 一个把所有内部文档换成 HTML 的工程师" },
+        { "name": "date", "label": "日期", "required": false, "default": "2026.05" }
+      ],
+      "path": "card-twitter"
+    },
+    {
+      "id": "card-xiaohongshu",
+      "name": "小红书风格多卡干货",
+      "styleTags": ["social-card", "multi-card", "xiaohongshu", "pastel"],
+      "source": "library/design/templates/card-xiaohongshu",
+      "render": {
+        "type": "static",
+        "width": 1080,
+        "height": 1440,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["tailwindcss", "google-fonts"]
+      },
+      "fields": [
+        { "name": "title", "label": "标题", "required": true, "default": "5 个让你的 AI 编辑用得更顺手的小习惯" },
+        { "name": "subtitle", "label": "副标题", "required": false, "default": "AI 工具党 · 必看" },
+        { "name": "heroTitle", "label": "封面主标题", "required": true, "default": "5 个让你的<br/>AI 编辑<br/>更顺手的<br/><span style=\"color:#9c2a25\">小习惯</span>" },
+        { "name": "card2Title", "label": "卡片2标题", "required": false, "default": "放弃<br/>完美 prompt" },
+        { "name": "card2Body", "label": "卡片2正文", "required": false, "default": "你写的 prompt 不可能一次完美。把它当 <strong>对话</strong>, 不是 SQL。" },
+        { "name": "card3Title", "label": "卡片3标题", "required": false, "default": "让 AI 看见<br/>你的格式" },
+        { "name": "card3Body", "label": "卡片3正文", "required": false, "default": "贴 markdown / CSV 之前, 先告诉它 <strong>\"我希望输出像 X 风格\"</strong>。<br/><br/>给一个具体参考, 比 50 个形容词管用。" },
+        { "name": "card4Title", "label": "卡片4标题", "required": false, "default": "用模板,<br/>别每次重写" },
+        { "name": "card4Body", "label": "卡片4正文", "required": false, "default": "把好用的提示词存成模板。HTML Anything 直接选模板就行 ——<br/><br/><strong>9 套世界级设计 system</strong> 现成的。" },
+        { "name": "card5Title", "label": "卡片5标题", "required": false, "default": "二次编辑<br/>跑 diff" },
+        { "name": "card5Body", "label": "卡片5正文", "required": false, "default": "重新生成不是从 0 开始。改完内容<strong>只发 diff</strong>, 让 AI 在已有 HTML 上微调 ——<br/><br/>省 80% token + 保持设计风格。" },
+        { "name": "card6Title", "label": "卡片6标题", "required": false, "default": "复用<br/>本地 session" },
+        { "name": "card6Body", "label": "卡片6正文", "required": false, "default": "不用 API Key, 让本地 Claude / Cursor / Codex 跑。<br/><br/><strong>0 边际成本</strong>, 速度比远程 API 快得多。" },
+        { "name": "watermark", "label": "水印", "required": false, "default": "@HTMLAnything" },
+        { "name": "watermarkClosing", "label": "结尾水印", "required": false, "default": "@HTMLAnything · 每周 AI workflow 实战" }
+      ],
+      "path": "card-xiaohongshu"
+    },
+    {
+      "id": "product-launch",
+      "name": "产品发布提案 Deck",
+      "styleTags": ["product-launch", "deck", "business", "bold"],
+      "source": "library/design/templates/html-ppt-product-launch",
+      "render": {
+        "type": "static",
+        "width": 1920,
+        "height": 1080,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [
+        { "name": "brand", "label": "品牌名", "required": true, "default": "◎ OpenDesign" },
+        { "name": "kicker1", "label": "封面标签", "required": false, "default": "Team Rollout Proposal · Northwind Design" },
+        { "name": "title1", "label": "封面主标题", "required": true, "default": "Bring the design team<br>onto open<br><span style=\"background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent\">infrastructure.</span>" },
+        { "name": "lede1", "label": "封面引导文", "required": false, "default": "A rollout plan for moving Northwind's 14-seat design team off a closed cloud suite onto OpenDesign — local-first, BYOK, Apache-2.0." },
+        { "name": "footer1", "label": "封面页脚", "required": false, "default": "Prepared for Priya Shah (Design) &amp; Marcus Webb (IT)" },
+        { "name": "painTitle", "label": "痛点标题", "required": false, "default": "$84,000/yr" },
+        { "name": "painLede", "label": "痛点描述", "required": false, "default": "Locked to one vendor, one model, no self-hosting — and IT still can't sign off, because design files never touch our own infrastructure." },
+        { "name": "feature1Title", "label": "特性1标题", "required": false, "default": "A locked platform,<br>billed by the seat." },
+        { "name": "feature2Title", "label": "特性2标题", "required": false, "default": "Local-first, BYOK,<br>owned outright." },
+        { "name": "feature3Title", "label": "特性3标题", "required": false, "default": "Already trusted<br>at scale." },
+        { "name": "planTitle", "label": "计划标题", "required": false, "default": "Four weeks to full adoption." },
+        { "name": "pricingTitle", "label": "定价标题", "required": false, "default": "Approve the switch at renewal." },
+        { "name": "testimonial", "label": "用户证言", "required": false, "default": "\"We cut our design tooling bill by 83% and finally got IT's yes — because the files never leave our network.\"" },
+        { "name": "ctaText", "label": "CTA 按钮文字", "required": false, "default": "Approve the Northwind rollout →" }
+      ],
+      "path": "product-launch"
+    },
+    {
+      "id": "data-report",
+      "name": "数据周报（含图表）",
+      "styleTags": ["data-report", "dashboard", "charts", "clean"],
+      "source": "library/design/templates/data-report",
+      "render": {
+        "type": "static",
+        "width": 1280,
+        "height": 900,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["tailwindcss", "chart.js", "google-fonts"]
+      },
+      "fields": [
+        { "name": "title", "label": "报告标题", "required": true, "default": "数据周报 · 2025 年 5 月" },
+        { "name": "subtitle", "label": "副标题", "required": false, "default": "Weekly Report · Week 19" },
+        { "name": "source", "label": "数据来源", "required": false, "default": "内部 BI" },
+        { "name": "date", "label": "截止日期", "required": false, "default": "2025-05-11" },
+        { "name": "summary", "label": "摘要", "required": false, "default": "本周关键指标全部向好。MAU 同比增长 184%, 付费转化与流失双双改善。" }
+      ],
+      "path": "data-report"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>gsap-seek-probe</title>
+<script src="assets/gsap.min.js"></script></head>
+<body>
+<canvas id="c" width="200" height="200"></canvas>
+<script>
+var ctx = document.querySelector('#c').getContext('2d');
+function clear(){ ctx.fillStyle='black'; ctx.fillRect(0,0,200,200); }
+function show(label){
+  var d = ctx.getImageData(100,100,1,1).data;
+  console.log(label + ' PIX=' + d[0] + ',' + d[1] + ',' + d[2]);
+}
+var playhead = { seconds: 0 };
+var timeline = gsap.timeline({ paused: true });
+timeline.to(playhead, { seconds: 10, duration: 10, ease: 'none', onUpdate: function () {
+  ctx.fillStyle = 'red';
+  ctx.fillRect(0, 0, 200, 200);
+  console.log('ONUPDATE t=' + playhead.seconds.toFixed(2));
+} }, 0);
+window.__tl = timeline;
+
+console.log('typeof render=' + typeof timeline.render);
+
+// 方法A: render()
+clear();
+try { timeline.render(5); } catch(e) { console.log('RENDER_ERR=' + e.message); }
+show('RENDER');
+
+// 方法B: seek + play + pause
+clear();
+timeline.seek(5);
+timeline.play();
+timeline.pause();
+show('PLAY_PAUSE');
+
+// 方法C: play(t) then pause
+clear();
+try { timeline.play(5); timeline.pause(); } catch(e) { console.log('PLAY_ERR=' + e.message); }
+show('PLAY5_PAUSE');
+
+console.log('DONE');
+</script>
+</body></html>

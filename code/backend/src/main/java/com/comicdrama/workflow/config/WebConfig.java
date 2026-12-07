@@ -50,6 +50,13 @@ public class WebConfig implements WebMvcConfigurer {
         String openmotionPath = mediaDirs.getBase().resolve("openmotion").toAbsolutePath().toString();
         registry.addResourceHandler("/media/openmotion/**")
                 .addResourceLocations("file:" + openmotionPath + "/");
+
+        // 映射 /templates/openmotion/**（本地模板库预览，W1-phase3）
+        // 模板目录从 jar 位置解析：media base 在 code/backend，模板在项目根 assets/templates/openmotion
+        String tplPath = mediaDirs.getBase().getParent()
+                .resolve("assets/templates/openmotion").toAbsolutePath().toString();
+        registry.addResourceHandler("/templates/openmotion/**")
+                .addResourceLocations("file:" + tplPath + "/");
     }
 
     @Bean
