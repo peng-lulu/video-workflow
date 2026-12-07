@@ -215,6 +215,68 @@ public class DoubaoClient {
         return s;
     }
 
+    // ============ 千问文本生成（ego 驱动 qianwen.com，吃免费额度）============
+
+    public Mono<String> askQwen(String prompt) {
+        return Mono.fromCallable(() -> {
+            log.info("[Qwen] 调用千问(ego-browser), prompt长度={}", prompt.length());
+            String egoDir = resolveEgoDir();
+            String egoScript = egoDir + "/qwen-ask.mjs";
+            Path promptFile = Path.of(egoDir + "/_q_prompt.txt");
+            Path replyFile = Path.of(egoDir + "/_q_reply.txt");
+            Path doneFile = Path.of(egoDir + "/_q_done.txt");
+            Path debugFile = Path.of(egoDir + "/_q_debug.log");
+            Path scriptFile = Path.of(egoDir + "/_qask.sh");
+
+            Files.writeString(promptFile, prompt, StandardCharsets.UTF_8);
+            Files.deleteIfExists(replyFile);
+            Files.deleteIfExists(doneFile);
+
+            String script =
+                    "#!/bin/bash\n" +
+                    "ego-browser nodejs < '" + egoScript + "'\n";
+            Files.writeString(scriptFile, script, StandardCharsets.UTF_8);
+
+            ProcessBuilder pb = new ProcessBuilder(BASH, scriptFile.toString());
+            pb.directory(new java.io.File(egoDir));
+            pb.redirectErrorStream(false);
+            pb.redirectError(new java.io.File(debugFile.toString()));
+            Process process = pb.start();
+
+            String output;
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                output = reader.lines().collect(java.util.stream.Collectors.joining("\n"));
+            }
+
+            boolean finished = process.waitFor(360, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                throw new RuntimeException("千问生成超时（360s）");
+            }
+            if (process.exitValue() != 0) {
+                String dbg = "";
+                try { dbg = Files.readString(debugFile, StandardCharsets.UTF_8); } catch (Exception ignore) {}
+                throw new RuntimeException("千问生成失败: " + dbg);
+            }
+
+            String result = Files.exists(replyFile)
+                    ? Files.readString(replyFile, StandardCharsets.UTF_8).trim()
+                    : output.trim();
+            log.info("[Qwen] 成功, 回复长度={}", result.length());
+
+            try {
+                Files.deleteIfExists(promptFile);
+                Files.deleteIfExists(replyFile);
+                Files.deleteIfExists(doneFile);
+                Files.deleteIfExists(scriptFile);
+            } catch (java.io.IOException e) {
+                log.warn("[Qwen] 清理临时文件失败: {}", e.getMessage());
+            }
+            return result;
+        }).subscribeOn(Schedulers.boundedElastic());
+    }
+
     // ============ 图片生成（同步等待）============
 
     public Mono<String> generateImage(String prompt, String outputDir, java.util.List<String> refImages) {

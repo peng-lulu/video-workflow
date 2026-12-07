@@ -41,13 +41,26 @@ public class AiController {
     private final WebClient webClient = WebClient.builder()
             .codecs(c -> c.defaultCodecs().maxInMemorySize(10 * 1024 * 1024)).build();
 
-    /** 根据 model 参数路由文本生成：doubao 走 expert CLI，否则走 Agnes */
+    /** 根据 model 参数路由文本生成：doubao→豆包ego，qwen→千问ego，否则 Agnes（限流时自动降级千问） */
     private Mono<String> routeChat(String prompt, String model) {
         if ("doubao".equals(model)) {
             log.info("[routeChat] 使用豆包专家模式, promptLen={}", prompt.length());
             return doubaoClient.askExpert(prompt, 900);
         }
-        return agnesClient.callChatApi(prompt);
+        if ("qwen".equals(model)) {
+            log.info("[routeChat] 使用千问, promptLen={}", prompt.length());
+            return doubaoClient.askQwen(prompt);
+        }
+        // 默认 Agnes；遇免费额度限流(429 rate limit)自动降级到千问，避免整条链路报"AI服务不可用"
+        return agnesClient.callChatApi(prompt)
+                .onErrorResume(err -> {
+                    String m = err.getMessage() == null ? "" : err.getMessage();
+                    if (m.contains("rate limit") || m.contains("TOO_MANY_REQUESTS") || m.contains("429")) {
+                        log.warn("[routeChat] Agnes 限流，自动降级千问: {}", m.length() > 120 ? m.substring(0, 120) : m);
+                        return doubaoClient.askQwen(prompt);
+                    }
+                    return Mono.error(err);
+                });
     }
 
     /** 根据 model 参数路由图片生成：doubao 走 doubao-cli + PicGo上传，否则走 Agnes */

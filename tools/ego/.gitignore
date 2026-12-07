@@ -14,3 +14,8 @@ _vid_outdir.txt
 _vid_result.txt
 _vidask.sh
 _vid_debug.log
+_q_prompt.txt
+_q_reply.txt
+_q_done.txt
+_qask.sh
+_q_debug.log

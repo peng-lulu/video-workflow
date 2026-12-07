@@ -443,9 +443,14 @@ public class AgnesClient {
                     }
                     return Mono.just(content);
                 })
-                .retryWhen(reactor.util.retry.Retry.backoff(2, java.time.Duration.ofSeconds(1))
-                    .maxBackoff(java.time.Duration.ofSeconds(5))
-                    .filter(t -> t.getMessage() != null && t.getMessage().contains("empty response")))
+                .retryWhen(reactor.util.retry.Retry.backoff(3, java.time.Duration.ofSeconds(3))
+                    .maxBackoff(java.time.Duration.ofSeconds(20))
+                    .filter(t -> {
+                        String m = t.getMessage() == null ? "" : t.getMessage();
+                        // 空响应 + 免费额度限流(429/rate limit) 都退避重试（限流是每分钟瞬时的，等一会即恢复）
+                        return m.contains("empty response") || m.contains("rate limit")
+                                || m.contains("429") || m.contains("TOO_MANY_REQUESTS");
+                    }))
                 .onErrorResume(error -> {
                     log.warn("{} 重试仍失败，降级到 agnes-2.5-flash: {}", model, error.getMessage());
                     return callChatWithModel(prompt, "agnes-2.5-flash")
