@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+/**
+ * doubao-video.mjs — 用 ego-browser 驱动豆包网页版「视频生成」(Seedance 2.0 Mini，图生视频/全能参考)。
+ * 吃豆包每日免费额度。上传参考帧图 + 运镜提示词 → 两段确认 → 等待出片 → 提取下载。
+ *
+ * 调用：ego-browser nodejs < tools/ego/doubao-video.mjs
+ * 输入（本目录）：
+ *   _vid_prompt.txt   运镜/叙事提示词（必填）
+ *   _vid_refs.txt     参考图绝对路径，每行一个（可空→文生视频）
+ *   _vid_outdir.txt   输出目录（必填）
+ * 输出：
+ *   _vid_result.txt   下载成功的视频本地绝对路径
+ * 依赖：ego lite 运行 + ego 浏览器内豆包已登录（对话空间，有"视频生成"按钮）
+ */
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+const HERE = "D:/Knowlege/Knowlege/video-generate/06-平台项目/video-workflow/tools/ego";
+const PROMPT_FILE = join(HERE, "_vid_prompt.txt");
+const REFS_FILE = join(HERE, "_vid_refs.txt");
+const OUTDIR_FILE = join(HERE, "_vid_outdir.txt");
+const RESULT_FILE = join(HERE, "_vid_result.txt");
+
+const CHAT_URL = "https://www.doubao.com/chat/";
+const EDITOR = '.tiptap.ProseMirror[contenteditable="true"]';
+const MAX_WAIT_MS = 420000;   // 视频约 5 分钟，给到 7 分钟
+const SAMPLE_MS = 10000;
+
+function fail(msg) { console.error("[ego-doubao-vid] " + msg); process.exit(2); }
+
+if (!existsSync(PROMPT_FILE)) fail("缺少 _vid_prompt.txt");
+const prompt = readFileSync(PROMPT_FILE, "utf8").trim();
+if (!prompt) fail("提示词为空");
+const refs = existsSync(REFS_FILE)
+  ? readFileSync(REFS_FILE, "utf8").split("\n").map(s => s.trim()).filter(Boolean)
+  : [];
+if (!existsSync(OUTDIR_FILE)) fail("缺少 _vid_outdir.txt");
+const outDir = readFileSync(OUTDIR_FILE, "utf8").trim();
+if (!outDir) fail("输出目录为空");
+if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
+
+const task = await taskSpace("doubao-agent");
+const page = task.page("p1") || await task.newPage();
+
+try {
+  await page.goto(CHAT_URL, { timeout: 60000 });
+  await page.waitForLoadState({ timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(3500);
+
+  const wall = await page.evaluate(() => /已达使用上限|登录以解锁|请登录以|需要登录/.test(document.body.innerText || ""));
+  if (wall) fail("豆包游客额度已用尽或未登录，请在 ego 浏览器登录豆包后重试");
+
+  // 视频卡片选择器（类名带哈希会变：video-wrapper / video-player-wrapper / block-video 都可能，用宽匹配）
+  const VCARD = '[class*="block-video"],[class*="video-player"],[class*="video-wrapper"],[class*="videoWrapper"],[class*="video_wrapper"]';
+
+  // 严格清空会话：必须 URL==/chat 且 视频卡片数==0（旧会话残留视频未点击时无 <video> src，
+  // 若不清干净会导致误抓旧视频）。反复点「新对话」，必要时重载页面。
+  let cleared = false;
+  for (let i = 0; i < 8 && !cleared; i++) {
+    if (i > 0 && i % 3 === 0) {
+      // 每 3 次重载页面（规避 SPA 状态残留）
+      await page.goto(CHAT_URL, { timeout: 60000 }).catch(() => {});
+      await page.waitForTimeout(3000);
+    }
+    await page.evaluate(() => {
+      const els = document.querySelectorAll("button,div,span,a");
+      for (const el of els) { const t = (el.innerText||"").trim(); if (t === "新对话" || t === "新建对话") { el.click(); return; } }
+    });
+    await page.waitForTimeout(3000);
+    cleared = await page.evaluate((sel) => {
+      const u = location.href.replace(/\/+$/, "");
+      const cards = document.querySelectorAll(sel).length;
+      return u === "https://www.doubao.com/chat" && cards === 0;
+    }, VCARD);
+  }
+  if (!cleared) fail("无法进入空白会话（URL 未变 /chat 或仍有视频卡片），请手动在 ego 豆包点「新对话」后重试");
+  await page.waitForTimeout(1500);
+
+  // 进入"视频生成"模式（验证：出现 Seedance/模型 或 时长 控件）
+  let inVidMode = false;
+  for (let i = 0; i < 6 && !inVidMode; i++) {
+    await page.evaluate(() => {
+      const els = document.querySelectorAll("button");
+      for (const el of els) { if ((el.innerText||"").trim() === "视频生成") { el.click(); return; } }
+    });
+    await page.waitForTimeout(2500);
+    inVidMode = await page.evaluate(() => /Seedance|视频模型|时长|自动.*s/.test(document.body.innerText || ""));
+  }
+  if (!inVidMode) fail("未能进入视频生成模式");
+  await page.waitForTimeout(1000);
+
+  // 上传参考图（图生视频 / 全能参考）
+  if (refs.length > 0) {
+    const hasFileInput = await page.evaluate(() => !!document.querySelector('input[type="file"]'));
+    if (hasFileInput) {
+      try { await page.setInputFiles('input[type="file"]', refs); }
+      catch (e) { console.error("[ego-doubao-vid] 参考图上传失败(继续文生视频): " + e.message); }
+      await page.waitForTimeout(4000);
+    }
+  }
+
+  // 填提示词 + 发送
+  await page.click(EDITOR, { label: "click vid input" });
+  await page.waitForTimeout(300);
+  await page.keyboard.insertText(prompt);
+  await page.keyboard.press("Enter");
+  console.error("[ego-doubao-vid] 已发送首条，等待安全确认弹窗...");
+  await page.waitForTimeout(4000);
+
+  // 第一段确认：安全确认弹窗（素材授权）→ 点「确认」
+  await page.evaluate(() => {
+    const els = [...document.querySelectorAll("button,div,span,a")];
+    for (const el of els) {
+      const t = (el.innerText || "").trim();
+      if (t === "确认" && el.offsetParent !== null) {
+        const dlg = el.closest('[class*=modal],[class*=dialog],[class*=Modal],[class*=Dialog],[role=dialog],[class*=confirm],[class*=Confirm]');
+        if (dlg || (el.className||"").toString().includes("primary")) { el.click(); return; }
+      }
+    }
+    const cands = els.filter(el => (el.innerText||"").trim()==="确认" && el.offsetParent!==null && el.children.length===0);
+    if (cands.length) cands[cands.length-1].click();
+  });
+  await page.waitForTimeout(5000);
+
+  // 第二段确认：豆包回参数摘要「确认后我再开始生成视频」→ 再发"确认"
+  await page.click(EDITOR, { label: "click for 2nd confirm" });
+  await page.waitForTimeout(300);
+  await page.keyboard.insertText("确认");
+  await page.keyboard.press("Enter");
+  console.error("[ego-doubao-vid] 已发二次确认，开始生成（约5分钟）...");
+  await page.waitForTimeout(5000);
+
+  // 若二次确认后又弹安全确认，再点一次
+  await page.evaluate(() => {
+    const cands = [...document.querySelectorAll("button,div,span,a")].filter(el => (el.innerText||"").trim()==="确认" && el.offsetParent!==null && el.children.length===0);
+    if (cands.length > 1) cands[cands.length-1].click();
+  });
+
+  // 记录基线：发送/确认后页面上已有卡片数（豆包会把历史视频/旧会话恢复出来，故只按"卡片数增加"判新片）
+  const baseline = await page.evaluate((sel) => document.querySelectorAll(sel).length, VCARD);
+  console.error("[ego-doubao-vid] 基线 cards=" + baseline);
+
+  // 轮询：只等"卡片数增加"（新视频卡片出现）。不用 doneText 退出——历史会话的"已生成完成"文案会误触发早退抓旧片
+  let ready = false;
+  let waited = 0;
+  while (waited < MAX_WAIT_MS) {
+    await page.waitForTimeout(SAMPLE_MS);
+    waited += SAMPLE_MS;
+    const st = await page.evaluate((sel) => {
+      const b = document.body.innerText || "";
+      return {
+        cards: document.querySelectorAll(sel).length,
+        quota: /额度.*(用完|不足|上限)|今日.*次数已达|明天再来/.test(b),
+        err: /生成失败|出了点问题|无法生成|内容违规|审核未通过/.test(b)
+      };
+    }, VCARD);
+    if (st.cards > baseline) { ready = true; break; }
+    if (st.quota) fail("豆包每日免费额度已用完");
+    if (st.err) fail("豆包视频生成失败（可能内容审核/额度）");
+    await page.dismissDialog().catch(() => {});
+  }
+  if (!ready) fail("等待视频生成超时（" + (MAX_WAIT_MS/1000) + "s），未见新视频卡片（可能额度用尽或未真正生成）");
+  console.error("[ego-doubao-vid] 检测到新视频卡片，点击加载 src...");
+  await page.waitForTimeout(2000);
+
+  // 逐个点击所有卡片触发 src，然后取 dy_q 时间戳最大的（=最新生成的视频）
+  let url = "";
+  for (let attempt = 0; attempt < 10 && !url; attempt++) {
+    await page.evaluate((sel) => {
+      const cards = [...document.querySelectorAll(sel)];
+      for (const c of cards) { try { c.scrollIntoView({ block: "center" }); c.click(); } catch (e) {} }
+      const play = [...document.querySelectorAll('[class*="play"],[aria-label*="播放"],[class*="Play"]')].filter(e => e.offsetParent);
+      if (play.length) play[play.length - 1].click();
+    }, VCARD);
+    await page.waitForTimeout(3000);
+    url = await page.evaluate(() => {
+      const vids = [...document.querySelectorAll("video")].map(v => v.currentSrc || v.src || "")
+        .filter(s => s.includes("http") && (s.includes("vdl") || s.includes("video_mp4")));
+      if (!vids.length) return "";
+      // 按 URL 里的 dy_q（生成时间戳）取最大，即最新视频
+      const ts = (u) => { const m = u.match(/dy_q=(\d+)/); return m ? parseInt(m[1], 10) : 0; };
+      vids.sort((a, b) => ts(b) - ts(a));
+      return vids[0];
+    });
+  }
+  if (!url) fail("视频已生成但未能提取到视频 URL（点击播放未触发 src）");
+
+  // 下载
+  const ts = Date.now();
+  const file = join(outDir, `doubao_vid_${ts}.mp4`);
+  const resp = await fetch(url);
+  if (!resp.ok) fail("视频下载失败 HTTP " + resp.status);
+  const buf = Buffer.from(await resp.arrayBuffer());
+  writeFileSync(file, buf);
+  writeFileSync(RESULT_FILE, file, "utf8");
+  console.log(file);
+  console.error("[ego-doubao-vid] 成功，视频 " + buf.length + " 字节 -> " + file);
+  process.exit(0);
+} catch (e) {
+  fail(e && e.message ? e.message : String(e));
+}

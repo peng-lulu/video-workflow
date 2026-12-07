@@ -328,4 +328,66 @@ public class DoubaoClient {
             return output;
         }
     }
+
+    // ============ 视频生成（ego 驱动豆包 Seedance 2.0 Mini，图生视频/全能参考）============
+
+    public Mono<String> generateVideo(String prompt, String outputDir, java.util.List<String> refImages) {
+        return Mono.fromCallable(() -> doGenerateVideo(prompt, outputDir, refImages))
+                .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private String doGenerateVideo(String prompt, String outputDir, java.util.List<String> refImages) throws Exception {
+        String egoDir = resolveEgoDir();
+        String egoScript = egoDir + "/doubao-video.mjs";
+        Path promptFile = Path.of(egoDir + "/_vid_prompt.txt");
+        Path refsFile = Path.of(egoDir + "/_vid_refs.txt");
+        Path outdirFile = Path.of(egoDir + "/_vid_outdir.txt");
+        Path resultFile = Path.of(egoDir + "/_vid_result.txt");
+        Path scriptFile = Path.of(egoDir + "/_vidask.sh");
+        Path debugFile = Path.of(egoDir + "/_vid_debug.log");
+
+        Files.writeString(promptFile, prompt, StandardCharsets.UTF_8);
+        String refsText = (refImages == null) ? "" :
+                refImages.stream().filter(s -> s != null && !s.isBlank())
+                        .map(s -> s.replace('\\', '/')).collect(java.util.stream.Collectors.joining("\n"));
+        Files.writeString(refsFile, refsText, StandardCharsets.UTF_8);
+        Files.writeString(outdirFile, outputDir.replace('\\', '/'), StandardCharsets.UTF_8);
+        Files.deleteIfExists(resultFile);
+
+        String script = "#!/bin/bash\nego-browser nodejs < '" + egoScript.replace('\\', '/') + "'\n";
+        Files.writeString(scriptFile, script, StandardCharsets.UTF_8);
+
+        ProcessBuilder pb = new ProcessBuilder(BASH, scriptFile.toString());
+        pb.directory(new java.io.File(egoDir));
+        pb.redirectErrorStream(false);
+        pb.redirectError(new java.io.File(debugFile.toString()));
+        Process process = pb.start();
+
+        String output;
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+            output = reader.lines().collect(java.util.stream.Collectors.joining("\n"));
+        }
+
+        boolean finished = process.waitFor(480, TimeUnit.SECONDS);
+        if (!finished) {
+            process.destroyForcibly();
+            throw new RuntimeException("豆包视频生成超时（480s）");
+        }
+        int exitCode = process.exitValue();
+        if (exitCode != 0) {
+            String dbg = "";
+            try { dbg = Files.readString(debugFile, StandardCharsets.UTF_8); } catch (Exception ignore) {}
+            throw new RuntimeException("豆包视频生成失败(exit=" + exitCode + "): " + dbg);
+        }
+
+        String videoPath = null;
+        if (Files.exists(resultFile)) {
+            String content = Files.readString(resultFile, StandardCharsets.UTF_8).trim();
+            if (!content.isEmpty()) videoPath = content.split("\n")[0].trim();
+        }
+        if (videoPath == null || videoPath.isEmpty()) videoPath = output.trim().split("\n")[0].trim();
+        log.info("[DoubaoVideo] 成功(ego), 视频路径={}", videoPath);
+        return videoPath;
+    }
 }

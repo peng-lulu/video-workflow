@@ -63,6 +63,32 @@ public class AiController {
         return agnesClient.callAgnesApi(prompt, size, refImages, mode);
     }
 
+    /** 视频生成路由：doubao 走 ego 驱动 Seedance（图生视频/全能参考），返回 null 表示交给 Agnes */
+    private Mono<String> routeVideo(String prompt, String firstFrameUrl, String model) {
+        if ("doubao".equals(model)) {
+            String outputDir = mediaDirs.getBase().resolve("doubao-video").toString();
+            java.util.List<String> refs = new java.util.ArrayList<>();
+            String localFrame = resolveMediaToLocal(firstFrameUrl);
+            if (localFrame != null) refs.add(localFrame);
+            log.info("[routeVideo] 使用豆包视频(ego/Seedance), promptLen={}, refCount={}", prompt.length(), refs.size());
+            return doubaoClient.generateVideo(prompt, outputDir, refs)
+                    .map(localPath -> "/media/doubao-video/" + Path.of(localPath).getFileName().toString());
+        }
+        return null;
+    }
+
+    /** 把 /media/... 或本地绝对路径解析成本地文件路径（供 doubao 上传参考图）；公网 URL 返回 null */
+    private String resolveMediaToLocal(String url) {
+        if (url == null || url.isBlank()) return null;
+        String u = url.replace('\\', '/');
+        if (u.startsWith("/media/doubao/")) return mediaDirs.getBase().resolve("doubao").resolve(u.substring("/media/doubao/".length())).toString();
+        if (u.startsWith("/media/uploads/")) return mediaDirs.getUploads().resolve(u.substring("/media/uploads/".length())).toString();
+        if (u.startsWith("/media/merged/")) return mediaDirs.getMerged().resolve(u.substring("/media/merged/".length())).toString();
+        java.io.File f = new java.io.File(u);
+        if (f.exists()) return f.getAbsolutePath();
+        return null;
+    }
+
     /** 将本地图片上传到 PicGo 图床，返回公网 URL；失败时兜底返回本地 /media/doubao/ 路径 */
     private Mono<String> uploadToPicGo(String localPath) {
         return Mono.fromCallable(() -> {
@@ -658,9 +684,14 @@ public class AiController {
         Integer numFrames = request.get("numFrames") != null ? ((Number) request.get("numFrames")).intValue() : null;
         Integer frameRate = request.get("frameRate") != null ? ((Number) request.get("frameRate")).intValue() : null;
         String firstFrameUrl = request.get("firstFrameUrl") != null ? String.valueOf(request.get("firstFrameUrl")) : null;
-        log.info("Generating video: promptLen={}, {}x{}, {}frames@{}fps",
-                prompt != null ? prompt.length() : 0, width, height, numFrames, frameRate);
-        return agnesClient.generateVideo(prompt, width, height, numFrames, frameRate, firstFrameUrl)
+        String model = (String) request.getOrDefault("model", "agnes");
+        log.info("Generating video: model={}, promptLen={}, {}x{}, {}frames@{}fps",
+                model, prompt != null ? prompt.length() : 0, width, height, numFrames, frameRate);
+        Mono<String> videoMono = routeVideo(prompt, firstFrameUrl, model);
+        if (videoMono == null) {
+            videoMono = agnesClient.generateVideo(prompt, width, height, numFrames, frameRate, firstFrameUrl);
+        }
+        return videoMono
                 .map(url -> {
                     Map<String, Object> response = new HashMap<>();
                     response.put("url", url);

@@ -8,3 +8,9 @@ _img_prompt.txt
 _img_refs.txt
 _img_outdir.txt
 _img_result.txt
+_vid_prompt.txt
+_vid_refs.txt
+_vid_outdir.txt
+_vid_result.txt
+_vidask.sh
+_vid_debug.log

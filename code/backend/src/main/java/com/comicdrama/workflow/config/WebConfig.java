@@ -35,6 +35,11 @@ public class WebConfig implements WebMvcConfigurer {
         String doubaoPath = mediaDirs.getBase().resolve("doubao").toAbsolutePath().toString();
         registry.addResourceHandler("/media/doubao/**")
                 .addResourceLocations("file:" + doubaoPath + "/");
+
+        // 映射 /media/doubao-video/**（豆包 Seedance 生成的视频）
+        String doubaoVideoPath = mediaDirs.getBase().resolve("doubao-video").toAbsolutePath().toString();
+        registry.addResourceHandler("/media/doubao-video/**")
+                .addResourceLocations("file:" + doubaoVideoPath + "/");
     }
 
     @Bean
