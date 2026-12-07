@@ -1,6 +1,10 @@
-# doubao-ask.mjs 运行时临时文件（Java 端写/读，不入库）
+# doubao-ask.mjs / doubao-image.mjs 运行时临时文件（Java 端写/读，不入库）
 _prompt.txt
 _reply.txt
 _done.txt
 _debug.log
 _ask.sh
+_img_prompt.txt
+_img_refs.txt
+_img_outdir.txt
+_img_result.txt

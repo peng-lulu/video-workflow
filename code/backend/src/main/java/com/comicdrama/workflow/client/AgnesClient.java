@@ -272,40 +272,57 @@ public class AgnesClient {
     }
 
     /**
-     * 文生视频 / 图生视频（agnes-video-v2.0）
-     * 异步任务：先 POST /videos 创建 task，再每 5s 轮询 GET /videos/{taskId} 直至 completed
+     * 文生视频 / 图生视频（agnes-video-2.5）
+     * 异步任务：先 POST /v1/videos 创建 task，再轮询 /agnesapi?video_id=... 直至 completed
+     * 参数映射（旧 width/height/numFrames/frameRate → 新 mode/seconds/size/aspect_ratio）：
+     *   - 无首帧 → mode=text（文生视频）；有首帧 → mode=reference（图生视频）
+     *   - numFrames/frameRate → seconds（时长 4-12s，默认 5）
+     *   - width/height → size（720P/1080P）+ aspect_ratio（16:9/9:16/1:1）
      *
      * @param prompt    视频描述（建议英文，中文部分支持）
-     * @param width     视频宽度（默认 1152）
-     * @param height    视频高度（默认 768）
-     * @param numFrames 帧数（必须满足 8n+1，最大 441，默认 121 = 5s@24fps）
-     * @param frameRate 帧率（1-60，默认 24）
-     * @param firstFrameUrl 首帧图片 URL（用于首尾帧引导，可选）
+     * @param width     视频宽度（用于推导 size/aspect_ratio）
+     * @param height    视频高度（用于推导 size/aspect_ratio）
+     * @param numFrames 帧数（用于推导 seconds）
+     * @param frameRate 帧率（用于推导 seconds）
+     * @param firstFrameUrl 首帧图片 URL（图生视频，可选）
      * @return 视频 URL
      */
     public Mono<String> generateVideo(String prompt, Integer width, Integer height, Integer numFrames, Integer frameRate, String firstFrameUrl) {
-        int w = width != null ? width : 1152;
-        int h = height != null ? height : 768;
-        int n = numFrames != null ? numFrames : 121;
-        int fps = frameRate != null ? frameRate : 24;
+        // ---- 参数映射到 Agnes 视频 API ----
+        String mode = (firstFrameUrl != null && !firstFrameUrl.isBlank()) ? "reference" : "text";
+        // 时长：由 numFrames/frameRate 推导，钳制在 4-12s，默认 5
+        int seconds = 5;
+        if (numFrames != null && frameRate != null && frameRate > 0) {
+            seconds = Math.max(4, Math.min(12, (int) Math.round((double) numFrames / frameRate)));
+        }
+        // 分辨率档位
+        String size = "720P";
+        if (width != null && height != null) {
+            int maxDim = Math.max(width, height);
+            if (maxDim >= 1920) size = "1080P";
+        }
+        // 画幅比例
+        String aspectRatio = "16:9";
+        if (width != null && height != null && height > 0) {
+            double ratio = (double) width / height;
+            if (Math.abs(ratio - 9.0 / 16.0) < 0.15) aspectRatio = "9:16";
+            else if (Math.abs(ratio - 1.0) < 0.15) aspectRatio = "1:1";
+        }
 
         Map<String, Object> requestBody = new HashMap<>();
-        requestBody.put("model", "agnes-video-v2.0");
+        requestBody.put("model", "agnes-video-2.5-flash");
         requestBody.put("prompt", prompt);
-        requestBody.put("width", w);
-        requestBody.put("height", h);
-        requestBody.put("num_frames", n);
-        requestBody.put("frame_rate", fps);
-
-        // 如果提供了首帧图片，传入 image 参数（首尾帧引导，实验性功能）
+        requestBody.put("mode", mode);
+        requestBody.put("seconds", String.valueOf(seconds));
+        requestBody.put("size", size);
+        requestBody.put("aspect_ratio", aspectRatio);
         if (firstFrameUrl != null && !firstFrameUrl.isBlank()) {
             requestBody.put("image", firstFrameUrl);
-            log.info("Agnes video API create: promptLen={}, {}x{}, {}frames@{}fps, firstFrame={}",
-                    prompt != null ? prompt.length() : 0, w, h, n, fps, firstFrameUrl.substring(0, Math.min(firstFrameUrl.length(), 60)));
-        } else {
-            log.info("Agnes video API create: promptLen={}, {}x{}, {}frames@{}fps",
-                    prompt != null ? prompt.length() : 0, w, h, n, fps);
         }
+
+        log.info("Agnes video API create: promptLen={}, mode={}, {}s, {}, {}, firstFrame={}",
+                prompt != null ? prompt.length() : 0, mode, seconds, size, aspectRatio,
+                firstFrameUrl != null ? "yes" : "no");
 
         return webClient.post()
                 .uri(baseUrl + "/videos")
@@ -325,9 +342,11 @@ public class AgnesClient {
     private String extractVideoTaskId(String response) {
         try {
             JsonNode root = objectMapper.readTree(response);
-            JsonNode id = root.get("id");
-            if (id == null) id = root.get("task_id");
-            return id != null && !id.isNull() ? id.asText() : null;
+            // 查询需要 video_id；id/task_id 是任务 ID
+            JsonNode vid = root.get("video_id");
+            if (vid == null) vid = root.get("id");
+            if (vid == null) vid = root.get("task_id");
+            return vid != null && !vid.isNull() ? vid.asText() : null;
         } catch (Exception e) {
             log.error("Failed to parse video task response: {}", e.getMessage());
             return null;
@@ -342,12 +361,17 @@ public class AgnesClient {
         return pollVideoRecursive(taskId, 0);
     }
 
-    private Mono<String> pollVideoRecursive(String taskId, int attempt) {
+    private Mono<String> pollVideoRecursive(String videoId, int attempt) {
         if (attempt > 120) {
             return Mono.error(new RuntimeException("视频生成超时（已轮询 10 分钟，Agnes 队列积压）"));
         }
+        // 查询端点（文档）：GET /agnesapi?video_id=...&model_name=...
+        // baseUrl 是 https://apihub.agnes-ai.com/v1，查询端点在根路径 /agnesapi
+        String queryUrl = baseUrl.replace("/v1", "") + "/agnesapi?video_id="
+                + java.net.URLEncoder.encode(videoId, java.nio.charset.StandardCharsets.UTF_8)
+                + "&model_name=agnes-video-2.5-flash";
         return webClient.get()
-                .uri(baseUrl + "/videos/" + taskId)
+                .uri(queryUrl)
                 .header("Authorization", "Bearer " + apiKey)
                 .retrieve()
                 .onStatus(s -> s.is4xxClientError() || s.is5xxServerError(), r ->
@@ -361,10 +385,10 @@ public class AgnesClient {
                         JsonNode statusNode = root.get("status");
                         if (statusNode == null) statusNode = root.get("state");
                         String status = statusNode != null ? statusNode.asText() : "";
-                        log.debug("Video task {} status: {} (attempt {})", taskId, status, attempt);
+                        log.debug("Video task {} status: {} (attempt {})", videoId, status, attempt);
                         if ("completed".equalsIgnoreCase(status) || "succeeded".equalsIgnoreCase(status)) {
-                            JsonNode urlNode = root.get("video_url");
-                            if (urlNode == null) urlNode = root.get("remixed_from_video_id");
+                            JsonNode urlNode = root.get("url");
+                            if (urlNode == null) urlNode = root.get("video_url");
                             if (urlNode != null && !urlNode.isNull()) {
                                 return Mono.just(urlNode.asText());
                             }
@@ -373,7 +397,7 @@ public class AgnesClient {
                             return Mono.error(new RuntimeException("视频生成失败: " + response));
                         } else {
                             return Mono.delay(java.time.Duration.ofSeconds(5))
-                                    .then(pollVideoRecursive(taskId, attempt + 1));
+                                    .then(pollVideoRecursive(videoId, attempt + 1));
                         }
                     } catch (Exception e) {
                         return Mono.error(new RuntimeException("轮询视频结果失败: " + e.getMessage()));
@@ -402,12 +426,12 @@ public class AgnesClient {
     }
 
     public Mono<String> callChatApi(String prompt) {
-        return callChatWithRetry(prompt, "agnes-2.0-flash");
+        return callChatWithRetry(prompt, "agnes-3.0-flash");
     }
 
     /**
      * 带空响应重试的调用：AI 偶尔会返回空字符串（服务端不稳定或内容策略拦截），
-     * 重试 3 次，每次间隔递增。降级到 agnes-1.5-flash 作为最后一次重试。
+     * 重试 3 次，每次间隔递增。降级到 agnes-2.5-flash 作为最后一次重试（注：agnes-1.5-flash 不存在会 404）。
      * 注：Agnes API 上下文窗口 512K，最大输出 65K，不需要设置 max_tokens
      */
     private Mono<String> callChatWithRetry(String prompt, String model) {
@@ -423,11 +447,11 @@ public class AgnesClient {
                     .maxBackoff(java.time.Duration.ofSeconds(5))
                     .filter(t -> t.getMessage() != null && t.getMessage().contains("empty response")))
                 .onErrorResume(error -> {
-                    log.warn("{} 重试仍失败，降级到 agnes-1.5-flash: {}", model, error.getMessage());
-                    return callChatWithModel(prompt, "agnes-1.5-flash")
+                    log.warn("{} 重试仍失败，降级到 agnes-2.5-flash: {}", model, error.getMessage());
+                    return callChatWithModel(prompt, "agnes-2.5-flash")
                         .flatMap(content -> {
                             if (content == null || content.trim().isEmpty()) {
-                                return Mono.error(new RuntimeException("AI 1.5 也返回空响应"));
+                                return Mono.error(new RuntimeException("AI 2.5 也返回空响应"));
                             }
                             return Mono.just(content);
                         });

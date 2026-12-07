@@ -30,6 +30,11 @@ public class WebConfig implements WebMvcConfigurer {
         String mergedPath = mediaDirs.getMerged().toAbsolutePath().toString();
         registry.addResourceHandler("/media/merged/**")
                 .addResourceLocations("file:" + mergedPath + "/");
+
+        // 映射 /media/doubao/**（豆包生图本地兜底路径，PicGo 上传失败时用）
+        String doubaoPath = mediaDirs.getBase().resolve("doubao").toAbsolutePath().toString();
+        registry.addResourceHandler("/media/doubao/**")
+                .addResourceLocations("file:" + doubaoPath + "/");
     }
 
     @Bean

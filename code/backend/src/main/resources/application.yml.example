@@ -2,7 +2,8 @@ server:
   port: 8081
 
 app:
-  media-dir: ${user.dir}/code/backend/media
+  # 留空则 MediaConfig.resolveFromJar() 按 jar 实际位置解析，可移植；勿写 ${user.dir}/code/backend/media（会双段重复）
+  media-dir:
 
 spring:
   application:

@@ -239,26 +239,35 @@ public class DoubaoClient {
     }
 
     private String doGenerate(String prompt, String outputDir, java.util.List<String> refImages, int attempt) throws Exception {
-        // 构建命令：doubao-cli generate <prompt> -o <outputDir> [-i ref1] [-i ref2] ...
-        java.util.List<String> cmd = new java.util.ArrayList<>();
-        cmd.add(cliPath("doubao-cli.exe"));
-        cmd.add("generate");
-        cmd.add(prompt);
-        cmd.add("--output");
-        cmd.add(outputDir);
-        // 添加参考图（图生图）
-        if (refImages != null) {
-            for (String ref : refImages) {
-                if (ref != null && !ref.isBlank()) {
-                    cmd.add("-i");
-                    cmd.add(ref);
-                }
-            }
-        }
+        // 走 ego-browser 驱动豆包网页版生图（替代 doubao-cli + Edge/kimi，绕开 Edge 工作空间无图片按钮问题）
+        String egoDir = resolveEgoDir();
+        String egoScript = egoDir + "/doubao-image.mjs";
+        Path promptFile = Path.of(egoDir + "/_img_prompt.txt");
+        Path refsFile = Path.of(egoDir + "/_img_refs.txt");
+        Path outdirFile = Path.of(egoDir + "/_img_outdir.txt");
+        Path resultFile = Path.of(egoDir + "/_img_result.txt");
+        Path scriptFile = Path.of(egoDir + "/_ask.sh");
+        Path debugFile = Path.of(egoDir + "/_debug.log");
 
-        ProcessBuilder pb = new ProcessBuilder(cmd);
-        pb.directory(Path.of(outputDir).toFile());
-        pb.redirectErrorStream(true);
+        // 1. 写输入文件（prompt / refs / outdir），清旧结果
+        Files.writeString(promptFile, prompt, StandardCharsets.UTF_8);
+        String refsText = (refImages == null) ? "" :
+                refImages.stream().filter(s -> s != null && !s.isBlank())
+                        .map(s -> s.replace('\\', '/')).collect(java.util.stream.Collectors.joining("\n"));
+        Files.writeString(refsFile, refsText, StandardCharsets.UTF_8);
+        Files.writeString(outdirFile, outputDir.replace('\\', '/'), StandardCharsets.UTF_8);
+        Files.deleteIfExists(resultFile);
+
+        // 2. bash 脚本：ego-browser nodejs < doubao-image.mjs（stdin 重定向，不能传文件路径参数）
+        String script =
+                "#!/bin/bash\n" +
+                "ego-browser nodejs < '" + egoScript.replace('\\', '/') + "'\n";
+        Files.writeString(scriptFile, script, StandardCharsets.UTF_8);
+
+        ProcessBuilder pb = new ProcessBuilder(BASH, scriptFile.toString());
+        pb.directory(new java.io.File(egoDir));
+        pb.redirectErrorStream(false);
+        pb.redirectError(new java.io.File(debugFile.toString()));
         Process process = pb.start();
 
         String output;
@@ -267,20 +276,32 @@ public class DoubaoClient {
             output = reader.lines().collect(java.util.stream.Collectors.joining("\n"));
         }
 
-        boolean finished = process.waitFor(300, TimeUnit.SECONDS);
+        boolean finished = process.waitFor(240, TimeUnit.SECONDS);
         if (!finished) {
             process.destroyForcibly();
-            throw new RuntimeException("豆包生图超时（300s）");
+            throw new RuntimeException("豆包生图超时（240s）");
         }
-
         int exitCode = process.exitValue();
         if (exitCode != 0) {
-            log.error("[DoubaoImage] attempt={} 退出码={}, 输出: {}", attempt, exitCode, output);
-            throw new RuntimeException("豆包生图失败(exit=" + exitCode + "): " + output);
+            String dbg = "";
+            try { dbg = Files.readString(debugFile, StandardCharsets.UTF_8); } catch (Exception ignore) {}
+            throw new RuntimeException("豆包生图失败(exit=" + exitCode + "): " + dbg);
         }
 
-        String imagePath = extractImagePath(output, outputDir);
-        log.info("[DoubaoImage] 成功(attempt={}), 图片路径={}", attempt, imagePath);
+        // 3. 读结果文件（下载成功的图片路径，多行取第一张）
+        String imagePath = null;
+        if (Files.exists(resultFile)) {
+            String content = Files.readString(resultFile, StandardCharsets.UTF_8).trim();
+            if (!content.isEmpty()) imagePath = content.split("\n")[0].trim();
+        }
+        if (imagePath == null || imagePath.isEmpty()) {
+            // 兜底：stdout 第一行 或 outputDir 里最新图片
+            imagePath = output.trim().split("\n")[0].trim();
+        }
+        if (imagePath == null || imagePath.isEmpty() || !Files.exists(Path.of(imagePath))) {
+            imagePath = extractImagePath(output, outputDir);
+        }
+        log.info("[DoubaoImage] 成功(attempt=ego), 图片路径={}", imagePath);
         return imagePath;
     }
 

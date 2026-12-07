@@ -29,6 +29,20 @@ function fail(msg) {
   process.exit(2);
 }
 
+// 判断回复是否"看起来完整"：结尾不像被截断的 JSON，且花括号/方括号平衡。
+// 豆包长 JSON 生成会中途停顿 >6s，纯靠"文本稳定"会误判完成，故加此守卫。
+function looksComplete(s) {
+  const t = (s || "").trim();
+  if (!t) return false;
+  // 结尾是 : [ { , 说明 JSON/列表还没写完
+  if (/[:\[{,]\s*$/.test(t)) return false;
+  // 花括号/方括号不平衡
+  const ob = (t.match(/{/g) || []).length, cb = (t.match(/}/g) || []).length;
+  const osb = (t.match(/\[/g) || []).length, csb = (t.match(/\]/g) || []).length;
+  if (ob !== cb || osb !== csb) return false;
+  return true;
+}
+
 if (!existsSync(INPUT_FILE)) fail("输入文件不存在: " + INPUT_FILE);
 const prompt = readFileSync(INPUT_FILE, "utf8").trim();
 if (!prompt) fail("输入文件为空");
@@ -42,7 +56,13 @@ try {
   await page.waitForLoadState({ timeout: 30000 }).catch(() => {});
   await page.waitForTimeout(2500);
 
-  const hasEditor = await page.evaluate((s) => !!document.querySelector(s), EDITOR);
+  // 输入框检测带重试（页面加载偶发慢，单次检测会误判"未加载"）
+  let hasEditor = false;
+  for (let i = 0; i < 6; i++) {
+    hasEditor = await page.evaluate((s) => !!document.querySelector(s), EDITOR);
+    if (hasEditor) break;
+    await page.waitForTimeout(2500);
+  }
   if (!hasEditor) fail("豆包输入框未找到（未加载完成或未登录）");
 
   // 检查登录墙：游客额度用尽时豆包弹"登录以解锁"，此时必须登录
@@ -87,7 +107,12 @@ try {
       if (!g) return "";
       return firstInner(g) || "";
     });
-    if (txt && txt === last) { stable++; if (stable >= STABLE_N) break; }
+    if (txt && txt === last) {
+      stable++;
+      // 完整且稳定 → 结束；或长时间无变化（模型确实停了，可能输出截断）→ 也结束，避免卡死
+      if (stable >= STABLE_N && looksComplete(txt)) break;
+      if (stable >= STABLE_N * 4) break;
+    }
     else { stable = 0; last = txt; }
   }
   if (!last || stable < STABLE_N) fail("等待回复超时，last=" + (last || "").slice(0, 120));

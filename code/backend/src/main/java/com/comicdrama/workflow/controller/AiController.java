@@ -36,6 +36,7 @@ public class AiController {
     private final TaskProgressService taskService;
     private final CinematicKnowledgeBase knowledgeBase;
     private final ObjectMapper objectMapper;
+    private final com.comicdrama.workflow.config.MediaConfig.MediaDirs mediaDirs;
 
     private final WebClient webClient = WebClient.builder()
             .codecs(c -> c.defaultCodecs().maxInMemorySize(10 * 1024 * 1024)).build();
@@ -54,8 +55,8 @@ public class AiController {
         if ("doubao".equals(model)) {
             log.info("[routeImage] 使用豆包生图, promptLen={}, refCount={}", prompt.length(),
                     refImages != null ? refImages.size() : 0);
-            // 媒体目录基于 user.dir 解析，目录重整/换机器都不会失效
-            String outputDir = Path.of(System.getProperty("user.dir"), "code", "backend", "media", "doubao").toString();
+            // 媒体目录用 MediaConfig 按 jar 位置解析的根（可移植，避免 user.dir 重复拼 code/backend 的双段路径 bug）
+            String outputDir = mediaDirs.getBase().resolve("doubao").toString();
             return doubaoClient.generateImage(prompt, outputDir, refImages)
                     .flatMap(localPath -> uploadToPicGo(localPath));
         }
@@ -1442,7 +1443,7 @@ private String buildRegeneratePrompt(String storyText, String currentStoryboard,
     @PostMapping("/doubao/image")
     public Mono<ResponseEntity<Map<String, Object>>> doubaoImage(@RequestBody Map<String, Object> request) {
         String prompt = (String) request.getOrDefault("prompt", "");
-        String outputDir = (String) request.getOrDefault("outputDir", System.getProperty("user.dir") + "/code/backend/media/doubao");
+        String outputDir = (String) request.getOrDefault("outputDir", mediaDirs.getBase().resolve("doubao").toString());
         @SuppressWarnings("unchecked")
         java.util.List<String> refImages = (java.util.List<String>) request.get("refImages");
         log.info("[Doubao] image 请求, prompt长度={}, outputDir={}, refCount={}",
