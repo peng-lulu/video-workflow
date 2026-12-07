@@ -1913,12 +1913,23 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
    */
   const generateAllShotPrompts = async () => {
     if (!storyboardData?.length) return
-    const updated = [...storyboardData]
-    for (let si = 0; si < storyboardData.length; si++) {
-      const frames = await generateShotPrompts(si, false)
-      if (frames) updated[si] = { ...updated[si], frames }
+    const N = storyboardData.length
+    const results = new Array(N)
+    const CONCURRENCY = 3  // 并发 3 路，比顺序快约 3 倍；过高会撞 agnes 限流
+    let cursor = 0
+    const worker = async () => {
+      while (cursor < N) {
+        const si = cursor++
+        try { results[si] = await generateShotPrompts(si, false) }
+        catch (e) { console.warn(`镜${si + 1} 生成失败:`, e); results[si] = null }
+      }
     }
-    // 全部生成完，落库保存（否则刷新即丢）
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, N) }, () => worker()))
+    // 汇总所有帧 + 落库保存（否则刷新即丢）
+    const updated = [...storyboardData]
+    for (let si = 0; si < N; si++) {
+      if (results[si]) updated[si] = { ...updated[si], frames: results[si] }
+    }
     try {
       if (currentProject) {
         await axios.put(`/api/projects/${currentProject.id}`, {
