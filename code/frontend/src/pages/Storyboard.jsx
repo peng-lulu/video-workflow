@@ -1491,6 +1491,9 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
   const [framePromptStatus, setFramePromptStatus] = useState({})
   // 帧图提示词（每个分镜独立可编辑的提示词），格式：{ [shotIndex]: { [role]: { prompt, status } } }
   const [shotPrompts, setShotPrompts] = useState({})
+  // 故事板（路径B）：三种风格 { pencil, grid, realistic } -> url
+  const [boardImages, setBoardImages] = useState({})
+  const [boardLoading, setBoardLoading] = useState('')  // 正在生成的风格 key
 
   const [lightbox, setLightbox] = useState({ isOpen: false, src: '', alt: '' })
   const [batchTaskId, setBatchTaskId] = useState(null)
@@ -1941,6 +1944,58 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       console.warn('批量生成帧图提示词后保存失败:', e)
     }
   }
+
+  // 生成故事板（路径B）：铅笔素描 / 真人九宫格 / 真实风格
+  const BOARD_STYLES = {
+    pencil: { label: '铅笔素描故事板', prompt: '黑白铅笔素描分镜故事板风格，石墨线条，手绘草图质感，专业电影分镜，构图清晰，光影用排线表现' },
+    grid: { label: '真人九宫格故事板', prompt: '3x3 九宫格故事板布局，每格呈现一个分镜镜头，专业电影故事板，写实人物与场景，格与格之间叙事连贯' },
+    realistic: { label: '真实风格故事板', prompt: '写实电影质感，Arri Alexa，电影级光影，真实人物场景，电影分镜故事板，photorealistic，cinematic' },
+  }
+  const generateStoryboardBoard = async (style) => {
+    if (!storyboardData?.length) { alert('请先生成分镜'); return }
+    setBoardLoading(style)
+    try {
+      const scenes = [...new Set(storyboardData.map(s => s.scene).filter(Boolean))].join('、') || '场景'
+      const chars = [...new Set(storyboardData.flatMap(s => s.characters || []).filter(Boolean))]
+      const shotLines = storyboardData.slice(0, 9).map((s, i) => {
+        const seg = s.segments?.[0]
+        const desc = (seg?.frame || s.environment || '').slice(0, 50)
+        return `${i + 1}. ${s.coreIntent || ''}${desc ? '：' + desc : ''}`
+      }).join('\n')
+      const styleDef = BOARD_STYLES[style]?.prompt || BOARD_STYLES.pencil.prompt
+      const prompt = `${styleDef}。\n场景：${scenes}。角色：${chars.join('、') || '无'}。\n分镜（共${storyboardData.length}镜，呈现前${Math.min(9, storyboardData.length)}镜）：\n${shotLines}\n要求：画面连贯，角色形象保持一致，符合分镜顺序与叙事节奏。`
+      const resp = await axios.post('/api/ai/image/generate', {
+        prompt, size: '1280x720', mode: 't2i', model: aiModel,
+      }, { timeout: 300000 })
+      const url = resp.data?.url
+      if (!url) throw new Error('未获取到故事板图片 URL')
+      const nextBoard = { ...boardImages, [style]: url }
+      setBoardImages(nextBoard)
+      // 落库到 imageData.storyboard
+      try {
+        if (currentProject) {
+          let imgData = {}
+          try { imgData = JSON.parse(currentProject.imageData || '{}') } catch (e) {}
+          imgData.storyboard = nextBoard
+          await axios.put(`/api/projects/${currentProject.id}`, { imageData: JSON.stringify(imgData) }, { timeout: 30000 })
+          if (onSave) onSave({ ...currentProject, imageData: JSON.stringify(imgData) })
+        }
+      } catch (e) { console.warn('故事板保存失败:', e) }
+    } catch (e) {
+      alert('生成故事板失败：' + (e.message || '未知错误'))
+    }
+    setBoardLoading('')
+  }
+
+  // 加载已有故事板图（imageData.storyboard）
+  useEffect(() => {
+    if (currentProject?.imageData) {
+      try {
+        const d = JSON.parse(currentProject.imageData)
+        if (d && d.storyboard) setBoardImages(d.storyboard)
+      } catch (e) {}
+    }
+  }, [currentProject?.id])
 
   /**
    * 第一道质量门：分镜骨架质量检查
@@ -2770,6 +2825,38 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
                       一键批量生成关键帧
                     </button>
                   </>
+                )}
+
+                {/* 故事板生成（路径B：铅笔素描/真人九宫格/真实风格） */}
+                {storyboardData?.length > 0 && (
+                  <div className="mt-3 p-3 rounded-xl bg-bg-elevated border border-border-default">
+                    <div className="text-xs font-medium text-text-primary mb-2 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-primary" /> 故事板（路径B·全局分镜预览）
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {Object.entries(BOARD_STYLES).map(([key, def]) => (
+                        <button
+                          key={key}
+                          onClick={() => generateStoryboardBoard(key)}
+                          disabled={!!boardLoading}
+                          className="px-2 py-2 rounded-lg text-[11px] font-medium bg-bg-surface text-text-secondary border border-border-default hover:border-primary disabled:opacity-50 transition-colors"
+                        >
+                          {boardLoading === key ? '生成中…' : def.label}
+                        </button>
+                      ))}
+                    </div>
+                    {Object.entries(boardImages).map(([key, url]) => url ? (
+                      <div key={key} className="mt-2">
+                        <div className="text-[10px] text-text-muted mb-1">{BOARD_STYLES[key]?.label || key}</div>
+                        <img
+                          src={url}
+                          alt={BOARD_STYLES[key]?.label || key}
+                          className="w-full rounded border border-border-default cursor-pointer"
+                          onClick={() => setLightbox({ isOpen: true, src: url, alt: BOARD_STYLES[key]?.label || key })}
+                        />
+                      </div>
+                    ) : null)}
+                  </div>
                 )}
 
                 {/* 分镜提示词面板（可编辑/可重新生成） */}

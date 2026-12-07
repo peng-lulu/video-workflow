@@ -189,6 +189,17 @@ public class AgnesClient {
                         }
                     }
 
+                    // 瞬时错误（连接重置/5xx/超时/上游抖动）自动重试，避免 agnes 过载时直接失败
+                    boolean isTransient = msg.contains("Connection reset") || msg.contains("Connection refused")
+                            || msg.contains("图像生成服务异常") || msg.contains("timeout") || msg.contains("Timeout")
+                            || msg.contains("premature") || msg.contains("upstream");
+                    if (isTransient && attempt < 2) {
+                        log.warn("[瞬时重试] agnes 图像生成异常 (attempt={}): {}，2s 后重试", attempt + 1,
+                                msg.length() > 60 ? msg.substring(0, 60) : msg);
+                        return Mono.delay(java.time.Duration.ofSeconds(2))
+                                .then(callAgnesApiRecursive(prompt, size, refImages, useMode, attempt + 1));
+                    }
+
                     log.error("Agnes image API error [attempt={}]: {}", attempt + 1, msg);
                     return Mono.error(error);
                 });
