@@ -45,6 +45,11 @@ public class WebConfig implements WebMvcConfigurer {
         String qwenVideoPath = mediaDirs.getBase().resolve("qwen-video").toAbsolutePath().toString();
         registry.addResourceHandler("/media/qwen-video/**")
                 .addResourceLocations("file:" + qwenVideoPath + "/");
+
+        // 映射 /media/openmotion/**（OpenMotion 模板出片成片）
+        String openmotionPath = mediaDirs.getBase().resolve("openmotion").toAbsolutePath().toString();
+        registry.addResourceHandler("/media/openmotion/**")
+                .addResourceLocations("file:" + openmotionPath + "/");
     }
 
     @Bean
