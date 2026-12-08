@@ -46,24 +46,45 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addResourceHandler("/media/qwen-video/**")
                 .addResourceLocations("file:" + qwenVideoPath + "/");
 
+        // 映射 /media/xing-video/**（星辰 Xing-Video2.1 生成的视频，经 magpie 网关）
+        String xingVideoPath = mediaDirs.getBase().resolve("xing-video").toAbsolutePath().toString();
+        registry.addResourceHandler("/media/xing-video/**")
+                .addResourceLocations("file:" + xingVideoPath + "/");
+
+        // 映射 /media/xing-image/**（星辰 Xing-Image2.0 生成的图片，经 magpie 网关）
+        String xingImagePath = mediaDirs.getBase().resolve("xing-image").toAbsolutePath().toString();
+        registry.addResourceHandler("/media/xing-image/**")
+                .addResourceLocations("file:" + xingImagePath + "/");
+
         // 映射 /media/openmotion/**（OpenMotion 模板出片成片）
         String openmotionPath = mediaDirs.getBase().resolve("openmotion").toAbsolutePath().toString();
         registry.addResourceHandler("/media/openmotion/**")
                 .addResourceLocations("file:" + openmotionPath + "/");
 
         // 映射 /templates/openmotion/**（本地模板库预览，W1-phase3）
-        // 模板目录从 jar 位置解析：media base 在 code/backend，模板在项目根 assets/templates/openmotion
-        String tplPath = mediaDirs.getBase().getParent()
-                .resolve("assets/templates/openmotion").toAbsolutePath().toString();
+        // 从 media base 向上逐级查找项目根下的 assets/templates/openmotion（不写死层级）
+        java.nio.file.Path tpl = null;
+        java.nio.file.Path cur = mediaDirs.getBase();
+        for (int i = 0; i < 5 && cur != null; i++) {
+            java.nio.file.Path candidate = cur.resolve("assets/templates/openmotion");
+            if (java.nio.file.Files.isDirectory(candidate)) {
+                tpl = candidate;
+                break;
+            }
+            cur = cur.getParent();
+        }
+        if (tpl == null) {
+            tpl = mediaDirs.getBase().getParent().getParent().resolve("assets/templates/openmotion");
+        }
         registry.addResourceHandler("/templates/openmotion/**")
-                .addResourceLocations("file:" + tplPath + "/");
+                .addResourceLocations("file:" + tpl.toAbsolutePath() + "/");
     }
 
     @Bean
     public CorsFilter corsFilter() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowCredentials(true);
-        config.setAllowedOriginPatterns(Arrays.asList("http://localhost:5173", "http://localhost:5175", "http://localhost:3000", "http://localhost:*"));
+        config.setAllowedOriginPatterns(Arrays.asList("http://localhost:5173", "http://localhost:5175", "http://localhost:3000", "http://localhost:*", "http://127.0.0.1:*"));
         config.setAllowedHeaders(Arrays.asList("*"));
         config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setExposedHeaders(Arrays.asList("*"));

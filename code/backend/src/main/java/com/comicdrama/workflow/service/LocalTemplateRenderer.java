@@ -75,14 +75,28 @@ public class LocalTemplateRenderer {
         if (templateDirRaw != null && !templateDirRaw.isBlank()) {
             templateDir = Paths.get(templateDirRaw).toAbsolutePath();
         } else {
-            // 从 jar 位置解析：media base 在 code/backend，模板在项目根 assets/templates/openmotion
-            templateDir = mediaDirs.getBase().getParent()
-                    .resolve("assets/templates/openmotion").toAbsolutePath();
+            // 从 media base（开发时=code/backend）向上逐级查找项目根下的
+            // assets/templates/openmotion，避免写死层级（backend→code→项目根）
+            templateDir = findTemplateDirFrom(mediaDirs.getBase());
         }
         openmotionDir = mediaDirs.getBase().resolve("openmotion");
         Files.createDirectories(openmotionDir);
         log.info("LocalTemplateRenderer 初始化: templateDir={}, openmotionDir={}, chrome={}, ffmpeg={}, fps={}",
                 templateDir, openmotionDir, chromeExecutable, ffmpegExecutable, frameRate);
+    }
+
+    /** 从 media base 向上逐级查找项目根下的 assets/templates/openmotion（最多 5 级）。 */
+    private Path findTemplateDirFrom(Path start) {
+        Path cur = start;
+        for (int i = 0; i < 5 && cur != null; i++) {
+            Path candidate = cur.resolve("assets/templates/openmotion");
+            if (Files.isDirectory(candidate)) {
+                return candidate.toAbsolutePath();
+            }
+            cur = cur.getParent();
+        }
+        // 未找到：回退到 base 上溯两级（开发布局 code/backend → 项目根）
+        return start.getParent().getParent().resolve("assets/templates/openmotion").toAbsolutePath();
     }
 
     /** 读取 catalog.json，返回完整目录 */

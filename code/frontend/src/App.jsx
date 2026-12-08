@@ -9,13 +9,18 @@ import AssetExtraction from './pages/AssetExtraction';
 import Storyboard from './pages/Storyboard';
 import VideoGeneration from './pages/VideoGeneration';
 import AssetLibrary from './pages/AssetLibrary';
+import TemplateMarket from './pages/TemplateMarket';
 
 function App() {
-  const [currentPage, setCurrentPage] = useState('home');
+  const [currentPage, setCurrentPage] = useState(
+    () => (typeof window !== 'undefined' && window.location.hash.slice(1).split('/')[0]) || 'home'
+  );
   const [currentProject, setCurrentProject] = useState(null);
 
   const handleNavigate = (page) => {
     setCurrentPage(page);
+    // 同步 hash（只保留页名，去掉详情段），支持深链/刷新保持当前页
+    if (typeof window !== 'undefined') window.location.hash = page;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -84,6 +89,8 @@ function App() {
             onSave={handleSaveProject}
           />
         );
+      case 'template-market':
+        return <TemplateMarket onNavigate={handleNavigate} />;
       default:
         return <Home onNavigate={handleNavigate} />;
     }
