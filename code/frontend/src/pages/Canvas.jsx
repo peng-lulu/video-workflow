@@ -27,6 +27,9 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
   const [notice, setNotice] = useState(null)
   const [expanded, setExpanded] = useState({})   // clipId -> bool
   const [genLoading, setGenLoading] = useState({}) // clipId -> bool
+  const [rendering, setRendering] = useState(false)
+  const [renderResult, setRenderResult] = useState(null) // {url, expectedDuration, actualDuration, durationMatch}
+  const [missingIds, setMissingIds] = useState([])       // 后端返回的缺视频镜号
 
   const projectId = currentProject?.id
 
@@ -154,6 +157,27 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
     }
   }
 
+  // 一键成片：POST /canvas/render（长任务，直接等待；后端对每镜做归一化拼接）
+  const renderCanvas = async () => {
+    setRendering(true); setError(null); setNotice(null); setMissingIds([]); setRenderResult(null)
+    try {
+      const res = await axios.post(`/api/projects/${projectId}/canvas/render`, {}, { timeout: 600000 })
+      setRenderResult(res.data)
+      await loadCanvas()
+    } catch (e) {
+      const data = e.response?.data
+      if (data?.missing) setMissingIds(data.missing)
+      setError(data?.error || e.message)
+    } finally {
+      setRendering(false)
+    }
+  }
+
+  const jumpToClip = (clipId) => {
+    const el = document.getElementById(`clip-card-${clipId}`)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+
   if (!projectId) {
     return (
       <div className="min-h-screen pt-16 bg-bg-page">
@@ -192,11 +216,64 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
               className="px-3 py-2 rounded-md text-sm bg-primary text-white hover:opacity-90 flex items-center gap-1.5">
               <Save className="w-4 h-4" /> {saving ? '保存中…' : '保存'}
             </button>
+            <button onClick={renderCanvas} disabled={rendering || clips.length === 0}
+              className="px-3 py-2 rounded-md text-sm bg-emerald-600 text-white hover:opacity-90 flex items-center gap-1.5 disabled:opacity-50">
+              {rendering ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
+              {rendering ? `成片中…（预计约 ${totalDuration}s）` : '一键成片'}
+            </button>
           </div>
         </div>
 
         {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-400 mb-4">{error}</div>}
         {notice && <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-400 mb-4">{notice}</div>}
+
+        {/* 缺视频镜号列表（点击跳转卡片） */}
+        {missingIds.length > 0 && (
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-sm mb-4">
+            <div className="text-amber-400 mb-2 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4" /> 以下镜头缺少视频，无法拼接（点击跳转到卡片，先在详情里生成）：
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {missingIds.map((cid) => (
+                <button key={cid} onClick={() => jumpToClip(cid)}
+                  className="px-2 py-0.5 rounded bg-bg-surface border border-amber-500/40 text-amber-300 text-xs font-mono hover:bg-amber-500/20">
+                  {cid}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 成品播放器 + 时长核对 */}
+        {(renderResult?.url || canvas?.timeline?.renderedUrl) && (
+          <div className="p-4 rounded-lg bg-bg-surface border border-border-default mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span className="text-sm font-medium text-text-primary flex items-center gap-1.5">
+                <Play className="w-4 h-4 text-emerald-400" /> 成品成片
+              </span>
+              <div className="flex items-center gap-3 text-xs">
+                {renderResult && (
+                  <>
+                    <span className="text-text-secondary">
+                      计划 {renderResult.expectedDuration}s · 实际 {renderResult.actualDuration}s
+                    </span>
+                    <span className={`px-1.5 py-0.5 rounded font-medium ${
+                      renderResult.durationMatch
+                        ? 'bg-emerald-500/15 text-emerald-400'
+                        : 'bg-red-500/15 text-red-400'
+                    }`}>
+                      {renderResult.durationMatch ? '时长匹配' : '时长不匹配'}
+                    </span>
+                  </>
+                )}
+                <a href={renderResult?.url || canvas?.timeline?.renderedUrl} target="_blank" rel="noreferrer"
+                  className="text-primary hover:underline">打开原片</a>
+              </div>
+            </div>
+            <video controls className="w-full max-h-[420px] rounded-md bg-black"
+              src={renderResult?.url || canvas?.timeline?.renderedUrl} />
+          </div>
+        )}
 
         {loading && !canvas ? (
           <div className="flex items-center gap-2 text-text-secondary py-16 justify-center">
@@ -218,6 +295,7 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
               {clips.map((clip, i) => (
                 <ClipCard key={clip.id + '_' + i} clip={clip} index={i} total={clips.length}
                   expanded={!!expanded[clip.id]} genLoading={!!genLoading[clip.id]}
+                  missing={missingIds.includes(clip.id)}
                   onToggle={() => setExpanded((s) => ({ ...s, [clip.id]: !s[clip.id] }))}
                   onPatch={(patch) => patchClip(i, patch)}
                   onMove={(d) => moveClip(i, d)}
@@ -262,11 +340,12 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
   )
 }
 
-function ClipCard({ clip, index, total, expanded, genLoading, onToggle, onPatch, onMove, onDelete, onDuplicate, onRegenerate }) {
+function ClipCard({ clip, index, total, expanded, genLoading, missing, onToggle, onPatch, onMove, onDelete, onDuplicate, onRegenerate }) {
   const mode = MODE_META[clip.mode] || MODE_META.omniref
   const status = STATUS_META[clip.status] || STATUS_META.draft
   return (
-    <div className="rounded-lg bg-bg-surface border border-border-default overflow-hidden">
+    <div id={`clip-card-${clip.id}`}
+      className={`rounded-lg bg-bg-surface border overflow-hidden ${missing ? 'border-amber-500/60 ring-1 ring-amber-500/30' : 'border-border-default'}`}>
       <div className="flex items-stretch">
         {/* 帧图缩略 */}
         <div className="flex shrink-0">
@@ -302,11 +381,14 @@ function ClipCard({ clip, index, total, expanded, genLoading, onToggle, onPatch,
           <p className={`text-xs text-text-secondary mt-1 ${expanded ? '' : 'truncate'}`}>
             {clip.prompt || '（无提示词）'}
           </p>
-          <div className="flex items-center gap-3 mt-1.5 text-[11px] text-text-muted">
+          <div className="flex items-center gap-3 mt-1.5 text-[11px] text-text-muted flex-wrap">
             <span className="flex items-center gap-0.5"><Clock className="w-3 h-3" />{clip.duration}s</span>
             <span>转场 {clip.transitionMs}ms</span>
             <span>{clip.frameRefs?.length || 0} 帧引用</span>
             <span>model: {clip.model || 'doubao'}</span>
+            {!clip.videoUrl && (
+              <span className="text-amber-400">无视频片段：展开详情先点「重生成视频」生成此镜，才能一键成片</span>
+            )}
           </div>
         </div>
 
