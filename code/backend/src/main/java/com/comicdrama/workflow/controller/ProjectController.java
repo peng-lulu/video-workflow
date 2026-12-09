@@ -28,6 +28,10 @@ public class ProjectController {
     private final ProjectRepository projectRepository;
     private final ObjectMapper objectMapper;
     private final com.comicdrama.workflow.config.MediaConfig.MediaDirs mediaDirs;
+    private final com.comicdrama.workflow.client.MagpieClient magpieClient;
+
+    /** 老李 director skill 的提示词目录（独立模式分镜生成用；不存在时用内置兜底提示） */
+    private static final String DIRECTOR_SKILL = "D:/AgentDirs/.agents/skills/manju-laoli-skill/short-drama-director/SKILL.md";
 
     @GetMapping
     public ResponseEntity<java.util.List<Project>> getAllProjects() {
@@ -344,6 +348,94 @@ public class ProjectController {
                 try { java.nio.file.Files.deleteIfExists(p); } catch (java.io.IOException ignored) {}
             });
         }
+    }
+
+    /** 独立模式：一句话剧情 → 老李 director 流程 → 分镜结构 → canvas clips（文字占位，frameRefs 可空）。 */
+    @PostMapping("/{id}/canvas/generate")
+    public ResponseEntity<Map<String, Object>> generateCanvasFromStory(@PathVariable Long id,
+                                                                       @RequestBody Map<String, Object> req) {
+        String story = req.get("story") != null ? String.valueOf(req.get("story")).trim() : "";
+        if (story.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.<String, Object>of("error", "story 不能为空"));
+        }
+        return projectRepository.findById(id).map(project -> {
+            try {
+                // 1. 老李 director 提示词（读 skill 原文前 6000 字作系统提示；缺失用内置兜底）
+                String director = "";
+                try {
+                    if (java.nio.file.Files.exists(Path.of(DIRECTOR_SKILL))) {
+                        String s = java.nio.file.Files.readString(Path.of(DIRECTOR_SKILL),
+                                java.nio.charset.StandardCharsets.UTF_8);
+                        director = s.length() > 6000 ? s.substring(0, 6000) : s;
+                    }
+                } catch (Exception ignored) {}
+
+                String prompt = "你是漫剧导演（遵循以下导演方法论）。\n\n【导演方法论】\n"
+                        + (director.isBlank() ? "一镜一个完整动作；景别要有节奏；慢、小、自然的动作最出效果；禁相邻同姿态复读。" : director)
+                        + "\n\n【任务】根据一句话剧情生成分镜结构，输出严格 JSON 数组（不要任何解释/代码块以外文字），每元素："
+                        + "{\"shotType\":\"景别(特写/近景/中景/中远景/全景)\",\"duration\":秒(整数4-15),"
+                        + "\"coreIntent\":\"该镜核心意图4-8字\",\"prompt\":\"该镜画面与动作描述60-120字，含主体/动作/场景/光线/运镜\","
+                        + "\"characters\":[\"出场角色名\"]}。镜头数按剧情需要 3-8 镜。\n\n【剧情】\n" + story;
+
+                // 2. 调 magpie 文本模型
+                String raw = magpieClient.chat(prompt, "subq/subq-savant-1.4").block();
+                String text = raw == null ? "" : raw.trim();
+                text = text.replaceAll("(?s)^```[a-zA-Z]*\\s*", "").replaceAll("(?s)\\s*```$", "").trim();
+                int a0 = text.indexOf('['), a1 = text.lastIndexOf(']');
+                if (a0 == -1 || a1 <= a0) {
+                    return ResponseEntity.internalServerError().body(Map.<String, Object>of(
+                            "error", "模型未返回 JSON 数组", "raw", text.length() > 500 ? text.substring(0, 500) : text));
+                }
+                JsonNode arr = objectMapper.readTree(text.substring(a0, a1 + 1));
+
+                // 3. 映射为 canvas clips（独立模式：文字占位，可后续补图/出视频）
+                List<Map<String, Object>> clips = new ArrayList<>();
+                int idx = 0;
+                for (JsonNode s : arr) {
+                    idx++;
+                    Map<String, Object> clip = new LinkedHashMap<>();
+                    clip.put("id", String.format("S01_C%02d", idx));
+                    clip.put("shotId", idx);
+                    clip.put("name", "镜" + idx + "-" + s.path("coreIntent").asText(""));
+                    clip.put("order", idx);
+                    clip.put("mode", "omniref");
+                    clip.put("frameRefs", List.of());
+                    clip.put("startFrameUrl", null);
+                    clip.put("endFrameUrl", null);
+                    clip.put("prompt", s.path("prompt").asText(""));
+                    clip.put("duration", Math.max(4, Math.min(15, s.path("duration").asInt(5))));
+                    clip.put("transitionMs", 500);
+                    clip.put("status", "draft");
+                    clip.put("videoUrl", null);
+                    clip.put("model", "doubao");
+                    List<String> chars = new ArrayList<>();
+                    for (JsonNode c : s.path("characters")) chars.add(c.asText());
+                    clip.put("characterRefs", chars);
+                    clip.put("shotType", s.path("shotType").asText(""));
+                    clips.add(clip);
+                }
+                int total = 0;
+                for (Map<String, Object> c : clips) total += (int) c.get("duration");
+                Map<String, Object> canvas = new LinkedHashMap<>();
+                canvas.put("version", 1);
+                canvas.put("generatedFrom", "manju-laoli-director");
+                canvas.put("sourceMode", "independent");
+                canvas.put("generatedAt", java.time.LocalDateTime.now().toString());
+                canvas.put("clips", clips);
+                canvas.put("timeline", Map.of("totalDuration", total));
+                project.setCanvasData(objectMapper.writeValueAsString(canvas));
+                project.setUpdatedAt(java.time.LocalDateTime.now());
+                projectRepository.save(project);
+                Map<String, Object> resp = new LinkedHashMap<>();
+                resp.put("clipCount", clips.size());
+                resp.put("totalDuration", total);
+                resp.put("canvasData", project.getCanvasData());
+                return ResponseEntity.ok(resp);
+            } catch (Exception e) {
+                return ResponseEntity.internalServerError().body(Map.<String, Object>of(
+                        "error", "独立模式生成失败: " + e.getMessage()));
+            }
+        }).orElse(ResponseEntity.notFound().build());
     }
 
     /** 从分镜字段合成镜头卡提示词（核心意图 + 动作 + 运镜），供后续视频生成提示词编辑。 */

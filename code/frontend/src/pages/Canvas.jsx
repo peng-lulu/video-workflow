@@ -30,6 +30,11 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
   const [rendering, setRendering] = useState(false)
   const [renderResult, setRenderResult] = useState(null) // {url, expectedDuration, actualDuration, durationMatch}
   const [missingIds, setMissingIds] = useState([])       // 后端返回的缺视频镜号
+  // 双模式：接续模式（从分镜初始化）| 独立模式（一句话剧情经老李 director 生成）
+  const [sourceMode, setSourceMode] = useState('storyboard')
+  const [storyIdea, setStoryIdea] = useState('')
+  const [generatingStory, setGeneratingStory] = useState(false)
+  const [filling, setFilling] = useState({})            // clipId -> 补图中
 
   const projectId = currentProject?.id
 
@@ -178,6 +183,50 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
+  // 独立模式：一句话剧情 → 老李 director → 分镜结构 → canvas clips
+  const generateFromStory = async () => {
+    if (!storyIdea.trim()) return
+    setGeneratingStory(true); setError(null); setNotice(null); setMissingIds([]); setRenderResult(null)
+    try {
+      const res = await axios.post(`/api/projects/${projectId}/canvas/generate`, { story: storyIdea.trim() }, { timeout: 600000 })
+      setCanvas(JSON.parse(res.data.canvasData))
+      setSourceMode('independent')
+      setNotice(`独立模式生成完成：${res.data.clipCount} 镜 / 总时长 ${res.data.totalDuration}s（文字占位，可逐镜补图/出视频）`)
+    } catch (e) {
+      setError('独立模式生成失败：' + (e.response?.data?.error || e.message))
+    } finally {
+      setGeneratingStory(false)
+    }
+  }
+
+  // 单镜补图：复用现有生图接口 /api/ai/image/generate
+  const fillFrame = async (clip, index) => {
+    if (!clip.prompt) { setError('该镜没有提示词，无法补图'); return }
+    if (!window.confirm(`为镜头 ${clip.id} 生成首帧图？（消耗一次生图额度）`)) return
+    setFilling((s) => ({ ...s, [clip.id]: true }))
+    try {
+      const res = await axios.post('/api/ai/image/generate', {
+        prompt: clip.prompt,
+        size: '1024x576',
+        model: 'doubao',
+        mode: (clip.frameRefs || []).length ? 'i2i' : 't2i',
+        refImages: (clip.frameRefs || []).map((r) => r.url).filter(Boolean),
+      }, { timeout: 300000 })
+      const url = res.data?.url
+      if (url) {
+        patchClip(index, {
+          startFrameUrl: url,
+          frameRefs: [{ role: 'start', url }],
+        })
+        setNotice(`镜头 ${clip.id} 首帧已生成`)
+      }
+    } catch (e) {
+      setError(`镜头 ${clip.id} 补图失败：` + (e.response?.data?.error || e.message))
+    } finally {
+      setFilling((s) => ({ ...s, [clip.id]: false }))
+    }
+  }
+
   if (!projectId) {
     return (
       <div className="min-h-screen pt-16 bg-bg-page">
@@ -223,6 +272,49 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
             </button>
           </div>
         </div>
+
+        {/* 双模式来源切换：接续模式（分镜初始化）| 独立模式（一句话剧情 → 老李 director） */}
+        <div className="flex items-center gap-2 mb-4 flex-wrap">
+          <span className="text-xs text-text-muted">来源：</span>
+          <button onClick={() => setSourceMode('storyboard')}
+            className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
+              sourceMode === 'storyboard'
+                ? 'bg-primary text-white border-primary'
+                : 'bg-bg-surface text-text-secondary border-border-default hover:text-text-primary'
+            }`}>
+            接续模式 · 从分镜初始化
+          </button>
+          <button onClick={() => setSourceMode('independent')}
+            className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
+              sourceMode === 'independent'
+                ? 'bg-primary text-white border-primary'
+                : 'bg-bg-surface text-text-secondary border-border-default hover:text-text-primary'
+            }`}>
+            独立模式 · 一句话剧情
+          </button>
+          {canvas?.generatedFrom === 'manju-laoli-director' && (
+            <span className="text-[10px] text-text-muted">当前画布由老李 director 生成</span>
+          )}
+        </div>
+
+        {sourceMode === 'independent' && (
+          <div className="mb-4 p-3 rounded-lg bg-bg-surface border border-border-default space-y-2">
+            <textarea rows={2} value={storyIdea}
+              onChange={(e) => setStoryIdea(e.target.value)}
+              placeholder="一句话剧情，如：雨夜少年在废弃车站等一班不存在的末班车，墙上的钟倒着走，他终于看见列车灯光里站着小时候的自己。"
+              className="w-full px-2 py-1.5 rounded-md bg-bg-elevated border border-border-default text-sm text-text-primary" />
+            <div className="flex items-center gap-2 flex-wrap">
+              <button onClick={generateFromStory} disabled={generatingStory || !storyIdea.trim()}
+                className="px-3 py-1.5 rounded-md text-xs bg-primary text-white hover:opacity-90 flex items-center gap-1 disabled:opacity-50">
+                {generatingStory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                {generatingStory ? '老李 director 生成中…' : '生成分镜结构'}
+              </button>
+              <span className="text-[11px] text-text-muted">
+                由老李 short-drama-director 流程生成每镜 prompt/景别/时长/角色；frameRefs 为文字占位，可逐镜补图/出视频
+              </span>
+            </div>
+          </div>
+        )}
 
         {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-400 mb-4">{error}</div>}
         {notice && <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-400 mb-4">{notice}</div>}
@@ -295,6 +387,8 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
               {clips.map((clip, i) => (
                 <ClipCard key={clip.id + '_' + i} clip={clip} index={i} total={clips.length}
                   expanded={!!expanded[clip.id]} genLoading={!!genLoading[clip.id]}
+                  filling={!!filling[clip.id]}
+                  onFill={() => fillFrame(clip, i)}
                   missing={missingIds.includes(clip.id)}
                   onToggle={() => setExpanded((s) => ({ ...s, [clip.id]: !s[clip.id] }))}
                   onPatch={(patch) => patchClip(i, patch)}
@@ -340,7 +434,7 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
   )
 }
 
-function ClipCard({ clip, index, total, expanded, genLoading, missing, onToggle, onPatch, onMove, onDelete, onDuplicate, onRegenerate }) {
+function ClipCard({ clip, index, total, expanded, genLoading, filling, missing, onToggle, onPatch, onMove, onDelete, onDuplicate, onRegenerate, onFill }) {
   const mode = MODE_META[clip.mode] || MODE_META.omniref
   const status = STATUS_META[clip.status] || STATUS_META.draft
   return (
@@ -451,6 +545,11 @@ function ClipCard({ clip, index, total, expanded, genLoading, missing, onToggle,
           </label>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <button onClick={onFill} disabled={filling}
+              className="px-3 py-1.5 rounded-md text-xs bg-bg-elevated text-text-secondary hover:text-text-primary border border-border-default flex items-center gap-1 disabled:opacity-50">
+              {filling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Film className="w-3.5 h-3.5" />}
+              {filling ? '补图中…' : (clip.startFrameUrl ? '重补首帧' : '补首帧图')}
+            </button>
             <button onClick={onRegenerate} disabled={genLoading}
               className="px-3 py-1.5 rounded-md text-xs bg-primary text-white hover:opacity-90 flex items-center gap-1 disabled:opacity-50">
               <RefreshCw className={`w-3.5 h-3.5 ${genLoading ? 'animate-spin' : ''}`} />
