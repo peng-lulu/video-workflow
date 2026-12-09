@@ -36,6 +36,11 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addResourceHandler("/media/downloads/**")
                 .addResourceLocations("file:" + downloadsPath + "/");
 
+        // 映射 /media/replicate/**（爆款复刻拆解产物：首帧图/切段）
+        String replicatePath = mediaDirs.getBase().resolve("replicate").toAbsolutePath().toString();
+        registry.addResourceHandler("/media/replicate/**")
+                .addResourceLocations("file:" + replicatePath + "/");
+
         // 映射 /media/doubao/**（豆包生图本地兜底路径，PicGo 上传失败时用）
         String doubaoPath = mediaDirs.getBase().resolve("doubao").toAbsolutePath().toString();
         registry.addResourceHandler("/media/doubao/**")

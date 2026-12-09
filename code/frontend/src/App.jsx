@@ -8,6 +8,7 @@ import StoryCreation from './pages/StoryCreation';
 import AssetExtraction from './pages/AssetExtraction';
 import Storyboard from './pages/Storyboard';
 import Canvas from './pages/Canvas';
+import Replicate from './pages/Replicate';
 import VideoGeneration from './pages/VideoGeneration';
 import AssetLibrary from './pages/AssetLibrary';
 import TemplateMarket from './pages/TemplateMarket';
@@ -83,6 +84,8 @@ function App() {
             onSave={handleSaveProject}
           />
         );
+      case 'replicate':
+        return <Replicate currentProject={currentProject} onNavigate={handleNavigate} />;
       case 'video':
         return (
           <VideoGeneration

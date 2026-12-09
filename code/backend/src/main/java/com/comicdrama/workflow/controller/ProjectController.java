@@ -207,6 +207,7 @@ public class ProjectController {
                 {"/media/merged/", "merged"},
                 {"/media/uploads/", "uploads"},
                 {"/media/downloads/", "downloads"},
+                {"/media/replicate/", "replicate"},
                 {"/media/doubao/", "doubao"},
         };
         for (String[] m : maps) {
