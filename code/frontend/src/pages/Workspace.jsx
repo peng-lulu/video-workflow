@@ -195,7 +195,7 @@ export default function Workspace({ onNavigate, onSelectProject }) {
     if (step >= 1 && step <= 4) return `故事创作（继续）`
     if (step === 5) return '素材提取'
     if (step === 6) return '分镜制作'
-    if (step === 7) return '视频生成'
+    if (step >= 7) return '视频生成（查看/重做）'
     return '已完成'
   }
 
@@ -204,7 +204,7 @@ export default function Workspace({ onNavigate, onSelectProject }) {
     if (step === 0 || (step >= 1 && step <= 4)) return 'story'
     if (step === 5) return 'asset'
     if (step === 6) return 'storyboard'
-    if (step === 7) return 'video'
+    if (step >= 7) return 'video' // 已完成的项目也能进视频页查看/重做，避免「继续」按钮原地踏步
     return 'workspace'
   }
 
