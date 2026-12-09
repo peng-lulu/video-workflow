@@ -143,6 +143,11 @@ function buildVideoPrompt(shot) {
     ...beats,
     `[约束] 动作连贯无跳帧，角色身份全程锁定，无多余角色出现，无画面闪烁`,
   ]
+  // 参考图声明：让视频模型知道上传图控制什么（豆包=全能参考/首帧；星辰=input_reference）
+  const hasStartFrame = Boolean(shot.frames?.start?.url)
+  if (hasStartFrame) {
+    parts.push(`[参考图] 上传的首帧图 = 镜头 start 帧：控制人物形象、服装、构图与初始状态，视频从该画面开始运动；人物面部与服装以图为准，提示词只补充动作与运镜`)
+  }
   return parts.filter(Boolean).join('\n')
 }
 

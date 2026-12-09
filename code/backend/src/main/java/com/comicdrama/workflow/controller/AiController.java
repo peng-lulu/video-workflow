@@ -107,8 +107,38 @@ public class AiController {
         return agnesClient.callAgnesApi(prompt, size, refImages, mode);
     }
 
+    /** 把公网图片 URL 下载到 media/downloads/ 并返回 /media/downloads/ 路径；按 URL 哈希缓存，失败返回 null（不阻塞，调用方回退无图模式） */
+    private String downloadFrameToLocal(String url) {
+        try {
+            if (url == null || url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) return null;
+            java.net.URI uri = java.net.URI.create(url);
+            String ext = ".png";
+            String p = uri.getPath();
+            if (p != null && p.lastIndexOf('.') > 0) ext = p.substring(p.lastIndexOf('.'));
+            String hash = java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("MD5")
+                            .digest(url.getBytes(java.nio.charset.StandardCharsets.UTF_8))).substring(0, 16);
+            Path dir = mediaDirs.getBase().resolve("downloads");
+            Path dst = dir.resolve("frame_" + hash + ext);
+            if (java.nio.file.Files.exists(dst) && java.nio.file.Files.size(dst) > 1024) {
+                log.info("[routeVideo] 外链首帧命中缓存: {}", dst);
+                return "/media/downloads/" + dst.getFileName();
+            }
+            byte[] bytes = webClient.get().uri(uri).retrieve().bodyToMono(byte[].class)
+                    .block(java.time.Duration.ofSeconds(60));
+            if (bytes == null || bytes.length < 1024) return null;
+            java.nio.file.Files.createDirectories(dir);
+            java.nio.file.Files.write(dst, bytes);
+            log.info("[routeVideo] 外链首帧已下载: {} -> {}", url, dst);
+            return "/media/downloads/" + dst.getFileName();
+        } catch (Exception e) {
+            log.warn("[routeVideo] 外链首帧下载失败, url={}, err={}", url, e.getMessage());
+            return null;
+        }
+    }
+
     /** 视频生成路由：doubao 走 ego 驱动 Seedance（图生视频/全能参考），返回 null 表示交给 Agnes */
-    private Mono<String> routeVideo(String prompt, String firstFrameUrl, String model) {
+    private Mono<String> routeVideo(String prompt, String firstFrameUrl, String model, int durationSec) {
         if (model != null && model.startsWith("magpie:")) {
             // Xing-Video2.1 经 magpie 网关（每日测试次数受限，见 MagpieClient 计数器）
             String outputDir = mediaDirs.getBase().resolve("xing-video").toString();
@@ -121,15 +151,23 @@ public class AiController {
             String outputDir = mediaDirs.getBase().resolve("doubao-video").toString();
             java.util.List<String> refs = new java.util.ArrayList<>();
             String localFrame = resolveMediaToLocal(firstFrameUrl);
+            if (localFrame == null && firstFrameUrl != null && (firstFrameUrl.startsWith("http://") || firstFrameUrl.startsWith("https://"))) {
+                // 公网外链（如 agnes 帧图）：先下载到本地再上传豆包，避免静默退化为纯文生视频
+                localFrame = resolveMediaToLocal(downloadFrameToLocal(firstFrameUrl));
+            }
             if (localFrame != null) refs.add(localFrame);
-            log.info("[routeVideo] 使用豆包视频(ego/Seedance), promptLen={}, refCount={}", prompt.length(), refs.size());
-            return doubaoClient.generateVideo(prompt, outputDir, refs)
+            int dur = Math.max(4, Math.min(15, durationSec));
+            log.info("[routeVideo] 使用豆包视频(ego/Seedance), promptLen={}, refCount={}, duration={}s", prompt.length(), refs.size(), dur);
+            return doubaoClient.generateVideo(prompt, outputDir, refs, dur)
                     .map(localPath -> "/media/doubao-video/" + Path.of(localPath).getFileName().toString());
         }
         if ("qwen".equals(model)) {
             String outputDir = mediaDirs.getBase().resolve("qwen-video").toString();
             java.util.List<String> refs = new java.util.ArrayList<>();
             String localFrame = resolveMediaToLocal(firstFrameUrl);
+            if (localFrame == null && firstFrameUrl != null && (firstFrameUrl.startsWith("http://") || firstFrameUrl.startsWith("https://"))) {
+                localFrame = resolveMediaToLocal(downloadFrameToLocal(firstFrameUrl));
+            }
             if (localFrame != null) refs.add(localFrame);
             log.info("[routeVideo] 使用千问视频(ego/HappyHorse), promptLen={}, refCount={}", prompt.length(), refs.size());
             return doubaoClient.generateQwenVideo(prompt, outputDir, refs)
@@ -144,6 +182,7 @@ public class AiController {
         String u = url.replace('\\', '/');
         if (u.startsWith("/media/doubao/")) return mediaDirs.getBase().resolve("doubao").resolve(u.substring("/media/doubao/".length())).toString();
         if (u.startsWith("/media/uploads/")) return mediaDirs.getUploads().resolve(u.substring("/media/uploads/".length())).toString();
+        if (u.startsWith("/media/downloads/")) return mediaDirs.getDownloads().resolve(u.substring("/media/downloads/".length())).toString();
         if (u.startsWith("/media/merged/")) return mediaDirs.getMerged().resolve(u.substring("/media/merged/".length())).toString();
         java.io.File f = new java.io.File(u);
         if (f.exists()) return f.getAbsolutePath();
@@ -848,7 +887,9 @@ public class AiController {
         String model = (String) request.getOrDefault("model", "agnes");
         log.info("Generating video: model={}, promptLen={}, {}x{}, {}frames@{}fps",
                 model, prompt != null ? prompt.length() : 0, width, height, numFrames, frameRate);
-        Mono<String> videoMono = routeVideo(prompt, firstFrameUrl, model);
+        int durationSec = (numFrames != null && frameRate != null && frameRate > 0)
+                ? Math.round((float) numFrames / frameRate) : 5;
+        Mono<String> videoMono = routeVideo(prompt, firstFrameUrl, model, durationSec);
         if (videoMono == null) {
             // Agnes 视频生成已关闭，仅保留豆包(doubao)与千问(qwen)两条视频引擎
             return Mono.just(ResponseEntity.status(400).body(Map.of(
@@ -908,7 +949,8 @@ public class AiController {
                     String firstFrameUrl = job.get("firstFrameUrl") != null ? String.valueOf(job.get("firstFrameUrl")) : null;
                     String jobModel = job.getOrDefault("model", "doubao").toString();
                     // 按 model 路由视频引擎（Agnes 视频已关闭）
-                    Mono<String> jobVideoMono = routeVideo(prompt, firstFrameUrl, jobModel);
+                    int jobDurationSec = (frameRate > 0) ? Math.round((float) numFrames / frameRate) : 5;
+                    Mono<String> jobVideoMono = routeVideo(prompt, firstFrameUrl, jobModel, jobDurationSec);
                     if (jobVideoMono == null) {
                         Map<String, Object> errResult = new HashMap<>();
                         errResult.put("shotId", shotId);

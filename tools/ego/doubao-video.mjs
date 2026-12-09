@@ -19,6 +19,7 @@ const HERE = "D:/Knowlege/Knowlege/video-generate/06-平台项目/video-workflow
 const PROMPT_FILE = join(HERE, "_vid_prompt.txt");
 const REFS_FILE = join(HERE, "_vid_refs.txt");
 const OUTDIR_FILE = join(HERE, "_vid_outdir.txt");
+const DURATION_FILE = join(HERE, "_vid_duration.txt");
 const RESULT_FILE = join(HERE, "_vid_result.txt");
 
 const CHAT_URL = "https://www.doubao.com/chat/";
@@ -38,6 +39,14 @@ if (!existsSync(OUTDIR_FILE)) fail("缺少 _vid_outdir.txt");
 const outDir = readFileSync(OUTDIR_FILE, "utf8").trim();
 if (!outDir) fail("输出目录为空");
 if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
+
+// 目标时长（秒）：豆包网页版时长滑杆 4~15s，由后端按分镜时长写入
+let wantDur = 5;
+if (existsSync(DURATION_FILE)) {
+  const n = parseInt(readFileSync(DURATION_FILE, "utf8").trim(), 10);
+  if (!isNaN(n)) wantDur = Math.max(4, Math.min(15, n));
+}
+console.error("[ego-doubao-vid] 目标时长 " + wantDur + "s");
 
 const task = await taskSpace("doubao-agent");
 const page = task.page("p1") || await task.newPage();
@@ -88,6 +97,65 @@ try {
   }
   if (!inVidMode) fail("未能进入视频生成模式");
   await page.waitForTimeout(1000);
+
+  // 设时长档：鼠标点开时长弹层 → 拖拽自定义滑杆轨道到 wantDur（4~15s）
+  try {
+    const durLabelBox = await page.evaluate(() => {
+      const els = [...document.querySelectorAll("span,div")].filter(e => e.offsetParent && /^(自动\s*·\s*)?\d+s$/.test((e.innerText || "").trim()) && e.children.length === 0);
+      if (!els.length) return null;
+      const r = els[els.length - 1].getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    const opened = durLabelBox != null;
+    if (opened) {
+      await page.mouse.click(durLabelBox.x, durLabelBox.y);
+      await page.waitForTimeout(1200);
+      // 时长滑杆是自定义 span 轨道（非 input[type=range]）：4s..15s 映射轨道 x 区间，用鼠标拖拽
+      const track = await page.evaluate(() => {
+        const els = [...document.querySelectorAll('[role=slider],[class*="slider"],[class*="Slider"]')]
+          .filter(e => e.offsetParent && e.getBoundingClientRect().width > 100);
+        if (!els.length) return null;
+        const r = els[0].getBoundingClientRect();
+        return { x: r.x, y: r.y + r.height / 2, w: r.width };
+      });
+      if (track) {
+        const targetX = track.x + ((Math.max(4, Math.min(15, wantDur)) - 4) / 11) * track.w;
+        await page.mouse.move(track.x + track.w / 2, track.y);
+        await page.mouse.down();
+        await page.mouse.move(targetX, track.y, { steps: 12 });
+        await page.mouse.up();
+        console.error("[ego-doubao-vid] 时长轨道拖拽 -> " + wantDur + "s (x=" + Math.round(targetX) + "/" + Math.round(track.x + track.w) + ")");
+      } else {
+        console.error("[ego-doubao-vid] 未找到时长滑杆轨道");
+      }
+      await page.waitForTimeout(1000);
+      const shown = await page.evaluate(() => {
+        for (const el of document.querySelectorAll("span,div")) {
+          const t = (el.innerText || "").trim();
+          if (el.offsetParent && /^\d+s$/.test(t) && el.children.length === 0) {
+            const r = el.getBoundingClientRect();
+            if (r.y < 620) return t; // 弹层顶部的当前值标签
+          }
+        }
+        return "";
+      });
+      console.error("[ego-doubao-vid] 弹层当前值: " + shown);
+      await page.keyboard.press("Escape").catch(() => {});
+      await page.waitForTimeout(800);
+      const label = await page.evaluate(() => {
+        for (const el of document.querySelectorAll("span,div")) {
+          const t = (el.innerText || "").trim();
+          if (el.offsetParent && /^(自动\s*·\s*)?\d+s$/.test(t) && el.children.length === 0) return t;
+        }
+        return "";
+      });
+      console.error("[ego-doubao-vid] 时长标签现为: " + label);
+    } else {
+      console.error("[ego-doubao-vid] 未找到时长选择器，保持默认");
+    }
+  } catch (e) {
+    console.error("[ego-doubao-vid] 设置时长失败: " + (e && e.message ? e.message : e));
+  }
 
   // 上传参考图（图生视频 / 全能参考）
   if (refs.length > 0) {

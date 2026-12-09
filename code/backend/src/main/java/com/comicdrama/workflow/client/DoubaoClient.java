@@ -410,17 +410,18 @@ public class DoubaoClient {
 
     // ============ 视频生成（ego 驱动豆包 Seedance 2.0 Mini，图生视频/全能参考）============
 
-    public Mono<String> generateVideo(String prompt, String outputDir, java.util.List<String> refImages) {
-        return Mono.fromCallable(() -> doGenerateVideo(prompt, outputDir, refImages))
+    public Mono<String> generateVideo(String prompt, String outputDir, java.util.List<String> refImages, int durationSec) {
+        return Mono.fromCallable(() -> doGenerateVideo(prompt, outputDir, refImages, durationSec))
                 .subscribeOn(Schedulers.boundedElastic());
     }
 
-    private String doGenerateVideo(String prompt, String outputDir, java.util.List<String> refImages) throws Exception {
+    private String doGenerateVideo(String prompt, String outputDir, java.util.List<String> refImages, int durationSec) throws Exception {
         String egoDir = resolveEgoDir();
         String egoScript = egoDir + "/doubao-video.mjs";
         Path promptFile = Path.of(egoDir + "/_vid_prompt.txt");
         Path refsFile = Path.of(egoDir + "/_vid_refs.txt");
         Path outdirFile = Path.of(egoDir + "/_vid_outdir.txt");
+        Path durationFile = Path.of(egoDir + "/_vid_duration.txt");
         Path resultFile = Path.of(egoDir + "/_vid_result.txt");
         Path scriptFile = Path.of(egoDir + "/_vidask.sh");
         Path debugFile = Path.of(egoDir + "/_vid_debug.log");
@@ -431,6 +432,7 @@ public class DoubaoClient {
                         .map(s -> s.replace('\\', '/')).collect(java.util.stream.Collectors.joining("\n"));
         Files.writeString(refsFile, refsText, StandardCharsets.UTF_8);
         Files.writeString(outdirFile, outputDir.replace('\\', '/'), StandardCharsets.UTF_8);
+        Files.writeString(durationFile, String.valueOf(Math.max(4, Math.min(15, durationSec))), StandardCharsets.UTF_8);
         Files.deleteIfExists(resultFile);
 
         String script = "#!/bin/bash\nego-browser nodejs < '" + egoScript.replace('\\', '/') + "'\n";
