@@ -33,7 +33,7 @@ function fail(msg) { console.error("[ego-doubao-img] " + msg); process.exit(2); 
 if (!existsSync(PROMPT_FILE)) fail("缺少 _img_prompt.txt");
 const prompt = readFileSync(PROMPT_FILE, "utf8").trim();
 if (!prompt) fail("提示词为空");
-const refs = existsSync(REFS_FILE)
+let refs = existsSync(REFS_FILE)
   ? readFileSync(REFS_FILE, "utf8").split("\n").map(s => s.trim()).filter(Boolean)
   : [];
 if (!existsSync(OUTDIR_FILE)) fail("缺少 _img_outdir.txt");
@@ -41,13 +41,32 @@ const outDir = readFileSync(OUTDIR_FILE, "utf8").trim();
 if (!outDir) fail("输出目录为空");
 if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
 
-const task = await taskSpace("doubao-agent");
-const page = task.page("p1") || await task.newPage();
+const task = await taskSpace("doubao-img");
+// 关闭任务空间内所有旧页面，避免 ego-browser 页面预算超限（p1..p15 堆积导致 pageBudgetError）
+try {
+  const pages = await task.pages();
+  for (const p of pages) { try { await p.close(); } catch (e) {} }
+} catch (e) { console.error("[ego-doubao-img] 清理旧页面失败: " + e.message); }
+// 新建页面
+const page = await task.newPage();
 
 try {
-  await page.goto(CHAT_URL, { timeout: 60000 });
+  // waitUntil: "commit" 等主框架导航提交；doubao 页面导航有时不提交，重试
+  let ready = false;
+  for (let i = 0; i < 3 && !ready; i++) {
+    try {
+      await page.goto(CHAT_URL, { timeout: 90000, waitUntil: "commit" });
+      await page.waitForTimeout(4000);
+      const cur = await page.url();
+      if (cur.includes("doubao.com")) ready = true;
+    } catch (e) {
+      console.error("[ego-doubao-img] goto 第" + (i + 1) + "次失败: " + (e && e.message ? e.message : e));
+      await page.waitForTimeout(2000);
+    }
+  }
+  if (!ready) fail("豆包页面导航多次失败，无法进入对话页");
   await page.waitForLoadState({ timeout: 30000 }).catch(() => {});
-  await page.waitForTimeout(3500);
+  await page.waitForTimeout(2000);
 
   // 登录墙检测
   const wall = await page.evaluate(() => /已达使用上限|登录以解锁|请登录以|需要登录/.test(document.body.innerText || ""));
@@ -66,31 +85,54 @@ try {
   let inImgMode = false;
   for (let i = 0; i < 6 && !inImgMode; i++) {
     await page.evaluate(() => {
-      const els = document.querySelectorAll("button");
-      for (const el of els) {
-        const t = (el.innerText || "").trim();
-        if (t === "图片生成" || t === "图像生成") { el.click(); return; }
-      }
+      // 优先 button，再退化到任意可点元素；只匹配精确文本，避免误点
+      let els = [...document.querySelectorAll("button")].filter(el => { const t = (el.innerText||"").trim(); return t === "图片生成" || t === "图像生成"; });
+      if (!els.length) els = [...document.querySelectorAll("div,span,a")].filter(el => { const t = (el.innerText||"").trim(); return (t === "图片生成" || t === "图像生成") && el.getBoundingClientRect().height < 60; });
+      if (els.length) { els[els.length-1].click(); }
     });
     await page.waitForTimeout(2500);
+    // 严格判定：只认「自动比例」按钮出现（/图片生成/字样在页面上常驻，不能作为模式判据）
     inImgMode = await page.evaluate(() => {
-      const b = document.body.innerText || "";
-      return [...document.querySelectorAll("button")].some(x => (x.innerText||"").trim() === "自动比例") || /自动比例|图片生成/.test(b);
+      return [...document.querySelectorAll("button,div,span")].some(x => (x.innerText||"").trim() === "自动比例" && x.getBoundingClientRect().height > 0);
     });
-    if (!inImgMode) await page.waitForTimeout(1000);
+    if (!inImgMode) await page.waitForTimeout(1500);
   }
   if (!inImgMode) fail("未能进入图片生成模式（自动比例按钮未出现）");
   await page.waitForTimeout(1000);
 
-  // 参考图上传（i2i）：找 input[type=file] 注入
+  // 参考图上传（i2i）：setInputFiles 只收本地文件路径。
+  // http(s) URL（如 Agnes 资产图外链）先下载到本地临时文件再用；本地路径直接用。
   if (refs.length > 0) {
-    const hasFileInput = await page.evaluate(() => !!document.querySelector('input[type="file"]'));
-    if (hasFileInput) {
-      try { await page.setInputFiles('input[type="file"]', refs); }
-      catch (e) { console.error("[ego-doubao-img] 参考图上传失败(继续纯文生图): " + e.message); }
-      await page.waitForTimeout(2000);
-    } else {
-      console.error("[ego-doubao-img] 无文件输入框，忽略参考图，走文生图");
+    const tmpDir = join(HERE, "_img_ref_tmp");
+    if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true });
+    const localRefs = [];
+    for (let i = 0; i < refs.length; i++) {
+      const r = refs[i];
+      if (/^https?:\/\//.test(r)) {
+        try {
+          const resp = await fetch(r);
+          if (!resp.ok) { console.error("[ego-doubao-img] 参考图下载失败 HTTP " + resp.status + ": " + r.slice(0, 60)); continue; }
+          const buf = Buffer.from(await resp.arrayBuffer());
+          const f = join(tmpDir, "ref_" + Date.now() + "_" + i + ".png");
+          writeFileSync(f, buf);
+          localRefs.push(f);
+        } catch (e) { console.error("[ego-doubao-img] 参考图下载异常: " + e.message); }
+      } else if (existsSync(r)) {
+        localRefs.push(r);
+      } else {
+        console.error("[ego-doubao-img] 参考图本地文件不存在: " + r.slice(0, 60));
+      }
+    }
+    refs = localRefs;
+    if (refs.length > 0) {
+      const hasFileInput = await page.evaluate(() => !!document.querySelector('input[type="file"]'));
+      if (hasFileInput) {
+        try { await page.setInputFiles('input[type="file"]', refs); console.error("[ego-doubao-img] 参考图已上传 " + refs.length + " 张"); }
+        catch (e) { console.error("[ego-doubao-img] 参考图上传失败(继续纯文生图): " + e.message); }
+        await page.waitForTimeout(2500);
+      } else {
+        console.error("[ego-doubao-img] 无文件输入框，忽略参考图，走文生图");
+      }
     }
   }
 
@@ -153,7 +195,9 @@ try {
   writeFileSync(RESULT_FILE, saved.join("\n"), "utf8");
   console.log(saved[0]); // stdout 兜底：主图路径
   console.error("[ego-doubao-img] 成功，共 " + saved.length + " 张");
+  try { await page.close(); } catch (e) {}
   process.exit(0);
 } catch (e) {
+  try { await page.close(); } catch (ep) {}
   fail(e && e.message ? e.message : String(e));
 }
