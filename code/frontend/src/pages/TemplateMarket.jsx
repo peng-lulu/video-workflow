@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import axios from 'axios'
 import {
   LayoutTemplate, Film, Image as ImageIcon, Play, Loader2, X,
@@ -13,13 +13,21 @@ const POLL_MAX_MS = 5 * 60 * 1000  // 最长 5 分钟
 const previewUrl = (tpl) =>
   tpl?.preview ? `/templates/openmotion/${tpl.preview}` : null
 
+const previewVideoUrl = (tpl) =>
+  tpl?.previewVideo ? `/templates/openmotion/${tpl.previewVideo}` : null
+
 /**
- * 模板预览缩略图：16:9 容器内 contain 显示；加载失败回退为占位块，
- * 不阻塞卡片其余信息。
+ * 模板预览缩略图：16:9 容器。有 previewVideo 时 hover 播放 3s 短样片，
+ * 静态 preview.png 作 poster/回退；加载失败回退占位块，不阻塞卡片其余信息。
  */
-function TemplateThumb({ url, className = '' }) {
-  const [failed, setFailed] = useState(false)
-  if (failed || !url) {
+function TemplateThumb({ url, videoUrl, className = '' }) {
+  const [imgFailed, setImgFailed] = useState(false)
+  const [vidFailed, setVidFailed] = useState(false)
+  const [playing, setPlaying] = useState(false)
+  const vidRef = useRef(null)
+  const canPlayVideo = Boolean(videoUrl) && !vidFailed
+
+  if ((imgFailed && !canPlayVideo) || (!url && !videoUrl)) {
     return (
       <div className={`aspect-video rounded-lg bg-bg-elevated border border-border-default flex items-center justify-center ${className}`}>
         <ImageIcon className="w-5 h-5 text-text-muted" />
@@ -27,14 +35,45 @@ function TemplateThumb({ url, className = '' }) {
     )
   }
   return (
-    <div className={`relative aspect-video rounded-lg overflow-hidden bg-black/60 border border-border-default ${className}`}>
-      <img
-        src={url}
-        alt=""
-        loading="lazy"
-        onError={() => setFailed(true)}
-        className="w-full h-full object-contain"
-      />
+    <div
+      className={`relative aspect-video rounded-lg overflow-hidden bg-black/60 border border-border-default ${className}`}
+      onMouseEnter={() => {
+        if (!canPlayVideo) return
+        setPlaying(true)
+        vidRef.current?.play().catch(() => {})
+      }}
+      onMouseLeave={() => {
+        if (!canPlayVideo) return
+        setPlaying(false)
+        if (vidRef.current) { vidRef.current.pause(); vidRef.current.currentTime = 0 }
+      }}
+    >
+      {url && !imgFailed && (
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+          className={`w-full h-full object-contain transition-opacity duration-150 ${playing ? 'opacity-0' : 'opacity-100'}`}
+        />
+      )}
+      {canPlayVideo && (
+        <video
+          ref={vidRef}
+          src={videoUrl}
+          muted
+          loop
+          playsInline
+          preload="none"
+          onError={() => setVidFailed(true)}
+          className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${playing ? 'opacity-100' : 'opacity-0'}`}
+        />
+      )}
+      {canPlayVideo && !playing && (
+        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/60 text-[9px] text-white flex items-center gap-0.5">
+          <Play className="w-2.5 h-2.5" /> hover 预览
+        </span>
+      )}
     </div>
   )
 }
@@ -60,6 +99,22 @@ export default function TemplateMarket() {
 
   const [task, setTask] = useState(null)           // { taskId, status, done, total, currentStep, error, results }
   const [resultVideo, setResultVideo] = useState(null) // { url, fileName, size }
+  const [tagFilter, setTagFilter] = useState('')       // 风格标签筛选
+  const [searchText, setSearchText] = useState('')     // 名称/ID/标签搜索
+
+  const allTags = useMemo(
+    () => [...new Set(templates.flatMap((t) => t.styleTags || []))].sort(),
+    [templates]
+  )
+  const filteredTemplates = useMemo(() => {
+    const q = searchText.trim().toLowerCase()
+    return templates.filter((t) => {
+      if (tagFilter && !(t.styleTags || []).includes(tagFilter)) return false
+      if (!q) return true
+      const hay = [t.name, t.id, ...(t.styleTags || [])].join(' ').toLowerCase()
+      return hay.includes(q)
+    })
+  }, [templates, tagFilter, searchText])
 
   const pollTimer = useRef(null)
   const pollStart = useRef(0)
@@ -193,7 +248,7 @@ export default function TemplateMarket() {
   const cardThumb = (tpl) => {
     const url = previewUrl(tpl)
     if (!url) return null
-    return <TemplateThumb url={url} className="mb-3" />
+    return <TemplateThumb url={url} videoUrl={previewVideoUrl(tpl)} className="mb-3" />
   }
 
   return (
@@ -222,10 +277,46 @@ export default function TemplateMarket() {
           </div>
         )}
 
+        {/* 风格筛选 + 搜索 */}
+        {!loading && !loadError && (
+          <div className="mb-4 space-y-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <input
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder="搜索模板名 / ID / 标签…"
+                className="px-3 py-1.5 rounded-md bg-bg-surface border border-border-default text-sm text-text-primary w-64 focus:outline-none focus:border-primary"
+              />
+              <span className="text-xs text-text-muted">{filteredTemplates.length} / {templates.length} 个模板</span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                onClick={() => setTagFilter('')}
+                className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
+                  tagFilter === '' ? 'bg-primary text-white border-primary' : 'bg-bg-surface text-text-secondary border-border-default hover:text-text-primary'
+                }`}
+              >
+                全部
+              </button>
+              {allTags.map((tag) => (
+                <button
+                  key={tag}
+                  onClick={() => setTagFilter(tagFilter === tag ? '' : tag)}
+                  className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
+                    tagFilter === tag ? 'bg-primary text-white border-primary' : 'bg-bg-surface text-text-secondary border-border-default hover:text-text-primary'
+                  }`}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* 模板卡片网格 */}
         {!loading && !loadError && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {templates.map((tpl) => (
+            {filteredTemplates.map((tpl) => (
               <button
                 key={tpl.id}
                 onClick={() => openTemplate(tpl)}
@@ -263,6 +354,11 @@ export default function TemplateMarket() {
                 </div>
               </button>
             ))}
+            {filteredTemplates.length === 0 && (
+              <div className="col-span-full p-8 text-center text-sm text-text-secondary">
+                没有匹配的模板，换个筛选或搜索词试试
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -285,7 +381,7 @@ export default function TemplateMarket() {
             <div className="p-5 space-y-4">
               {/* 详情预览：hover 卡片缩略图的放大版（同图，详情里默认展示） */}
               {previewUrl(selected) && (
-                <TemplateThumb url={previewUrl(selected)} />
+                <TemplateThumb url={previewUrl(selected)} videoUrl={previewVideoUrl(selected)} />
               )}
               <div className="flex items-center gap-2">
                 {renderBadge(selected)}

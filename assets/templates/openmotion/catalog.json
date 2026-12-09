@@ -21,7 +21,8 @@
         { "name": "brandWord", "label": "品牌词（结尾落版）", "required": false, "default": "OpenDesign" }
       ],
       "path": "motion-studies",
-      "preview": "motion-studies/preview.png"
+      "preview": "motion-studies/preview.png",
+      "previewVideo": "motion-studies/preview.mp4"
     },
     {
       "id": "brand-anthropic",
@@ -44,7 +45,8 @@
         { "name": "headline", "label": "主标题", "required": false, "default": "Cut in<br>full color." }
       ],
       "path": "brand-anthropic",
-      "preview": "brand-anthropic/preview.png"
+      "preview": "brand-anthropic/preview.png",
+      "previewVideo": "brand-anthropic/preview.mp4"
     },
     {
       "id": "brand-stripe",
@@ -73,7 +75,8 @@
         { "name": "statTitle", "label": "统计标题", "required": false, "default": "Coast study<br>OpenMotion Films" }
       ],
       "path": "brand-stripe",
-      "preview": "brand-stripe/preview.png"
+      "preview": "brand-stripe/preview.png",
+      "previewVideo": "brand-stripe/preview.mp4"
     },
     {
       "id": "card-twitter",
@@ -102,7 +105,8 @@
         { "name": "date", "label": "日期", "required": false, "default": "2026.05" }
       ],
       "path": "card-twitter",
-      "preview": "card-twitter/preview.png"
+      "preview": "card-twitter/preview.png",
+      "previewVideo": "card-twitter/preview.mp4"
     },
     {
       "id": "card-xiaohongshu",
@@ -190,7 +194,8 @@
         { "name": "summary", "label": "摘要", "required": false, "default": "本周关键指标全部向好。MAU 同比增长 184%, 付费转化与流失双双改善。" }
       ],
       "path": "data-report",
-      "preview": "data-report/preview.png"
+      "preview": "data-report/preview.png",
+      "previewVideo": "data-report/preview.mp4"
     },
     {
       "id": "brand-deepseek",
@@ -215,7 +220,8 @@
         { "name": "studioName", "label": "工作室名", "required": false, "default": "STUDIO" }
       ],
       "path": "brand-deepseek",
-      "preview": "brand-deepseek/preview.png"
+      "preview": "brand-deepseek/preview.png",
+      "previewVideo": "brand-deepseek/preview.mp4"
     },
     {
       "id": "brand-kimi",
@@ -421,7 +427,8 @@
       },
       "fields": [],
       "path": "deck-swiss",
-      "preview": "deck-swiss/preview.png"
+      "preview": "deck-swiss/preview.png",
+      "previewVideo": "deck-swiss/preview.mp4"
     },
     {
       "id": "deck-guizang",
@@ -497,7 +504,8 @@
       },
       "fields": [],
       "path": "card-blog",
-      "preview": "card-blog/preview.png"
+      "preview": "card-blog/preview.png",
+      "previewVideo": "card-blog/preview.mp4"
     },
     {
       "id": "card-invoice",

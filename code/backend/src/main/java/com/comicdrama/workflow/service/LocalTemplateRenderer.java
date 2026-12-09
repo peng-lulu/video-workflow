@@ -130,6 +130,13 @@ public class LocalTemplateRenderer {
      * @return 结果 Map {url, fileName, size, templateId, frames, type}
      */
     public Map<String, Object> render(String templateId, Map<String, String> texts) throws Exception {
+        return render(templateId, texts, 0);
+    }
+
+    /**
+     * @param maxDurationSec 预览模式时长上限（秒）；>0 时取 min(模板时长, 上限)，用于渲 3s 短预览样片；0 = 全片
+     */
+    public Map<String, Object> render(String templateId, Map<String, String> texts, int maxDurationSec) throws Exception {
         // 1. 读 catalog，定位模板
         JsonNode template = findTemplate(templateId);
         JsonNode renderNode = template.get("render");
@@ -137,6 +144,10 @@ public class LocalTemplateRenderer {
         int width = renderNode.get("width").asInt();
         int height = renderNode.get("height").asInt();
         double duration = renderNode.has("duration") ? renderNode.get("duration").asDouble() : 5.0;
+        if (maxDurationSec > 0 && duration > maxDurationSec) {
+            duration = maxDurationSec;
+            log.info("预览模式：时长截短为 {}s（原 {}s）", maxDurationSec, renderNode.path("duration").asDouble());
+        }
 
         // 2. 解析模板源目录
         Path srcDir = templateDir.resolve(templateId);

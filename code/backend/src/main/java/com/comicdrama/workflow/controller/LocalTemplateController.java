@@ -74,22 +74,26 @@ public class LocalTemplateController {
         if (rawTexts instanceof Map<?, ?> m) {
             m.forEach((k, v) -> texts.put(String.valueOf(k), v == null ? "" : String.valueOf(v)));
         }
-        if (texts.isEmpty()) {
+        // 预览模式：渲 3s 短样片（模板市场 hover 预览用），跳过必填字段校验（用 catalog 默认值）
+        boolean preview = Boolean.TRUE.equals(request.get("preview"));
+        if (texts.isEmpty() && !preview) {
             return Mono.just(ResponseEntity.badRequest()
                     .body(Map.of("error", "texts 不能为空")));
         }
 
-        // 校验必填字段
-        try {
-            List<String> required = renderer.getRequiredFields(templateId);
-            List<String> missing = required.stream().filter(f -> !texts.containsKey(f)).toList();
-            if (!missing.isEmpty()) {
+        // 校验必填字段（预览模式跳过：用 catalog 默认值渲样片）
+        if (!preview) {
+            try {
+                List<String> required = renderer.getRequiredFields(templateId);
+                List<String> missing = required.stream().filter(f -> !texts.containsKey(f)).toList();
+                if (!missing.isEmpty()) {
+                    return Mono.just(ResponseEntity.badRequest()
+                            .body(Map.of("error", "缺少必填字段: " + String.join(", ", missing))));
+                }
+            } catch (Exception e) {
                 return Mono.just(ResponseEntity.badRequest()
-                        .body(Map.of("error", "缺少必填字段: " + String.join(", ", missing))));
+                        .body(Map.of("error", "模板不存在或 catalog 读取失败: " + e.getMessage())));
             }
-        } catch (Exception e) {
-            return Mono.just(ResponseEntity.badRequest()
-                    .body(Map.of("error", "模板不存在或 catalog 读取失败: " + e.getMessage())));
         }
 
         // 校验渲染依赖
@@ -106,7 +110,7 @@ public class LocalTemplateController {
         String taskId = taskService.createTask("localtemplate-render", 4);
         taskService.markRunning(taskId);
 
-        Mono.fromCallable(() -> renderer.render(templateId, texts))
+        Mono.fromCallable(() -> renderer.render(templateId, texts, preview ? 3 : 0))
                 .subscribeOn(Schedulers.boundedElastic())
                 .doOnNext(result -> {
                     taskService.increment(taskId, "成片已生成", result);
