@@ -478,7 +478,9 @@
       },
       "fields": [],
       "path": "poster-velar",
-      "preview": "poster-velar/preview.png"
+      "preview": "poster-velar/preview.png",
+      "previewSkip": true,
+      "previewSkipReason": "Chrome headless 截图 90s 硬杀超时（模板无限动画卡死），回退静态 preview.png"
     },
     {
       "id": "poster-ve-midnight",

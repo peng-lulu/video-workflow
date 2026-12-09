@@ -58,6 +58,9 @@ public class LocalTemplateRenderer {
     @Value("${localtemplate.virtual-time-budget-ms:10000}")
     private int virtualTimeBudgetMs;
 
+    @Value("${localtemplate.chrome-timeout-seconds:90}")
+    private int chromeTimeoutSeconds;
+
     @Value("${localtemplate.static-video-seconds:5}")
     private int staticVideoSeconds;
 
@@ -320,7 +323,8 @@ public class LocalTemplateRenderer {
                 "--virtual-time-budget=" + virtualTimeBudgetMs,
                 htmlUrl
         );
-        int exit = runProcess(cmd, Duration.ofSeconds(60));
+        // 硬杀上限：可配置（默认 90s），配合 --virtual-time-budget 防模板无限动画卡死
+        int exit = runProcess(cmd, Duration.ofSeconds(chromeTimeoutSeconds));
         if (exit != 0) {
             throw new IOException("Chrome 退出码 " + exit + "，截图可能未生成: " + screenshot);
         }
