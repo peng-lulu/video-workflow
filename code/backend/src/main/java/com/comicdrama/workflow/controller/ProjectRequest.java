@@ -19,6 +19,7 @@ public class ProjectRequest {
     private String imageData;
     private String libraryData;
     private String requirementData;
+    private String canvasData;
 
     public ProjectRequest() {}
 
@@ -54,4 +55,7 @@ public class ProjectRequest {
 
     public String getRequirementData() { return requirementData; }
     public void setRequirementData(String requirementData) { this.requirementData = requirementData; }
+
+    public String getCanvasData() { return canvasData; }
+    public void setCanvasData(String canvasData) { this.canvasData = canvasData; }
 }

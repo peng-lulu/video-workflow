@@ -45,6 +45,9 @@ public class Project {
     @Column(name = "library_data", columnDefinition = "TEXT")
     private String libraryData;
 
+    @Column(name = "canvas_data", columnDefinition = "TEXT")
+    private String canvasData;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -109,6 +112,9 @@ public class Project {
 
     public String getLibraryData() { return libraryData; }
     public void setLibraryData(String libraryData) { this.libraryData = libraryData; }
+
+    public String getCanvasData() { return canvasData; }
+    public void setCanvasData(String canvasData) { this.canvasData = canvasData; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
