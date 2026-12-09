@@ -139,7 +139,8 @@
         { "name": "watermarkClosing", "label": "结尾水印", "required": false, "default": "@HTMLAnything · 每周 AI workflow 实战" }
       ],
       "path": "card-xiaohongshu",
-      "preview": "card-xiaohongshu/preview.png"
+      "preview": "card-xiaohongshu/preview.png",
+      "previewVideo": "card-xiaohongshu/preview.mp4"
     },
     {
       "id": "product-launch",
@@ -171,7 +172,8 @@
         { "name": "ctaText", "label": "CTA 按钮文字", "required": false, "default": "Approve the Northwind rollout →" }
       ],
       "path": "product-launch",
-      "preview": "product-launch/preview.png"
+      "preview": "product-launch/preview.png",
+      "previewVideo": "product-launch/preview.mp4"
     },
     {
       "id": "data-report",
@@ -246,7 +248,8 @@
         { "name": "sideTag", "label": "侧面标签", "required": false, "default": "SIDE A / STEREO" }
       ],
       "path": "brand-kimi",
-      "preview": "brand-kimi/preview.png"
+      "preview": "brand-kimi/preview.png",
+      "previewVideo": "brand-kimi/preview.mp4"
     },
     {
       "id": "reference-reveal",
@@ -269,7 +272,8 @@
         { "name": "timecode", "label": "时间码", "required": false, "default": "00:00:20" }
       ],
       "path": "reference-reveal",
-      "preview": "reference-reveal/preview.png"
+      "preview": "reference-reveal/preview.png",
+      "previewVideo": "reference-reveal/preview.mp4"
     },
     {
       "id": "wing-construction",
@@ -294,7 +298,8 @@
         { "name": "tagline", "label": "标语", "required": false, "default": "Contour, structure and flight" }
       ],
       "path": "wing-construction",
-      "preview": "wing-construction/preview.png"
+      "preview": "wing-construction/preview.png",
+      "previewVideo": "wing-construction/preview.mp4"
     },
     {
       "id": "card-magazine-poster",
@@ -313,7 +318,8 @@
       },
       "fields": [],
       "path": "card-magazine-poster",
-      "preview": "card-magazine-poster/preview.png"
+      "preview": "card-magazine-poster/preview.png",
+      "previewVideo": "card-magazine-poster/preview.mp4"
     },
     {
       "id": "card-reddit",
@@ -332,7 +338,8 @@
       },
       "fields": [],
       "path": "card-reddit",
-      "preview": "card-reddit/preview.png"
+      "preview": "card-reddit/preview.png",
+      "previewVideo": "card-reddit/preview.mp4"
     },
     {
       "id": "card-spotify",
@@ -351,7 +358,8 @@
       },
       "fields": [],
       "path": "card-spotify",
-      "preview": "card-spotify/preview.png"
+      "preview": "card-spotify/preview.png",
+      "previewVideo": "card-spotify/preview.mp4"
     },
     {
       "id": "card-x-post",
@@ -370,7 +378,8 @@
       },
       "fields": [],
       "path": "card-x-post",
-      "preview": "card-x-post/preview.png"
+      "preview": "card-x-post/preview.png",
+      "previewVideo": "card-x-post/preview.mp4"
     },
     {
       "id": "dashboard-live",
@@ -389,7 +398,8 @@
       },
       "fields": [],
       "path": "dashboard-live",
-      "preview": "dashboard-live/preview.png"
+      "preview": "dashboard-live/preview.png",
+      "previewVideo": "dashboard-live/preview.mp4"
     },
     {
       "id": "deck-ib-pitch",
@@ -408,7 +418,8 @@
       },
       "fields": [],
       "path": "deck-ib-pitch",
-      "preview": "deck-ib-pitch/preview.png"
+      "preview": "deck-ib-pitch/preview.png",
+      "previewVideo": "deck-ib-pitch/preview.mp4"
     },
     {
       "id": "deck-swiss",
@@ -447,7 +458,8 @@
       },
       "fields": [],
       "path": "deck-guizang",
-      "preview": "deck-guizang/preview.png"
+      "preview": "deck-guizang/preview.png",
+      "previewVideo": "deck-guizang/preview.mp4"
     },
     {
       "id": "poster-velar",
@@ -485,7 +497,8 @@
       },
       "fields": [],
       "path": "poster-ve-midnight",
-      "preview": "poster-ve-midnight/preview.png"
+      "preview": "poster-ve-midnight/preview.png",
+      "previewVideo": "poster-ve-midnight/preview.mp4"
     },
     {
       "id": "card-blog",
@@ -524,7 +537,8 @@
       },
       "fields": [],
       "path": "card-invoice",
-      "preview": "card-invoice/preview.png"
+      "preview": "card-invoice/preview.png",
+      "previewVideo": "card-invoice/preview.mp4"
     },
     {
       "id": "card-pricing",
@@ -543,7 +557,8 @@
       },
       "fields": [],
       "path": "card-pricing",
-      "preview": "card-pricing/preview.png"
+      "preview": "card-pricing/preview.png",
+      "previewVideo": "card-pricing/preview.mp4"
     },
     {
       "id": "card-saas-landing",
@@ -562,7 +577,8 @@
       },
       "fields": [],
       "path": "card-saas-landing",
-      "preview": "card-saas-landing/preview.png"
+      "preview": "card-saas-landing/preview.png",
+      "previewVideo": "card-saas-landing/preview.mp4"
     },
     {
       "id": "card-weekly-update",
@@ -581,7 +597,8 @@
       },
       "fields": [],
       "path": "card-weekly-update",
-      "preview": "card-weekly-update/preview.png"
+      "preview": "card-weekly-update/preview.png",
+      "previewVideo": "card-weekly-update/preview.mp4"
     },
     {
       "id": "card-team-okrs",
@@ -600,7 +617,8 @@
       },
       "fields": [],
       "path": "card-team-okrs",
-      "preview": "card-team-okrs/preview.png"
+      "preview": "card-team-okrs/preview.png",
+      "previewVideo": "card-team-okrs/preview.mp4"
     },
     {
       "id": "card-finance-report",
@@ -619,7 +637,8 @@
       },
       "fields": [],
       "path": "card-finance-report",
-      "preview": "card-finance-report/preview.png"
+      "preview": "card-finance-report/preview.png",
+      "previewVideo": "card-finance-report/preview.mp4"
     },
     {
       "id": "card-eng-runbook",
@@ -638,7 +657,8 @@
       },
       "fields": [],
       "path": "card-eng-runbook",
-      "preview": "card-eng-runbook/preview.png"
+      "preview": "card-eng-runbook/preview.png",
+      "previewVideo": "card-eng-runbook/preview.mp4"
     },
     {
       "id": "card-pm-spec",
@@ -657,7 +677,8 @@
       },
       "fields": [],
       "path": "card-pm-spec",
-      "preview": "card-pm-spec/preview.png"
+      "preview": "card-pm-spec/preview.png",
+      "previewVideo": "card-pm-spec/preview.mp4"
     },
     {
       "id": "card-hr-onboarding",
@@ -676,7 +697,8 @@
       },
       "fields": [],
       "path": "card-hr-onboarding",
-      "preview": "card-hr-onboarding/preview.png"
+      "preview": "card-hr-onboarding/preview.png",
+      "previewVideo": "card-hr-onboarding/preview.mp4"
     },
     {
       "id": "card-html-ppt-pitch",
@@ -695,7 +717,8 @@
       },
       "fields": [],
       "path": "card-html-ppt-pitch",
-      "preview": "card-html-ppt-pitch/preview.png"
+      "preview": "card-html-ppt-pitch/preview.png",
+      "previewVideo": "card-html-ppt-pitch/preview.mp4"
     },
     {
       "id": "card-html-ppt-weekly",
@@ -714,7 +737,8 @@
       },
       "fields": [],
       "path": "card-html-ppt-weekly",
-      "preview": "card-html-ppt-weekly/preview.png"
+      "preview": "card-html-ppt-weekly/preview.png",
+      "previewVideo": "card-html-ppt-weekly/preview.mp4"
     },
     {
       "id": "card-poster-hero",
@@ -733,7 +757,8 @@
       },
       "fields": [],
       "path": "card-poster-hero",
-      "preview": "card-poster-hero/preview.png"
+      "preview": "card-poster-hero/preview.png",
+      "previewVideo": "card-poster-hero/preview.mp4"
     },
     {
       "id": "card-resume-modern",
@@ -752,7 +777,8 @@
       },
       "fields": [],
       "path": "card-resume-modern",
-      "preview": "card-resume-modern/preview.png"
+      "preview": "card-resume-modern/preview.png",
+      "previewVideo": "card-resume-modern/preview.mp4"
     },
     {
       "id": "card-waitlist",
@@ -771,7 +797,8 @@
       },
       "fields": [],
       "path": "card-waitlist",
-      "preview": "card-waitlist/preview.png"
+      "preview": "card-waitlist/preview.png",
+      "previewVideo": "card-waitlist/preview.mp4"
     },
     {
       "id": "card-docs-page",
@@ -790,7 +817,8 @@
       },
       "fields": [],
       "path": "card-docs-page",
-      "preview": "card-docs-page/preview.png"
+      "preview": "card-docs-page/preview.png",
+      "previewVideo": "card-docs-page/preview.mp4"
     },
     {
       "id": "card-github-dashboard",
@@ -809,7 +837,8 @@
       },
       "fields": [],
       "path": "card-github-dashboard",
-      "preview": "card-github-dashboard/preview.png"
+      "preview": "card-github-dashboard/preview.png",
+      "previewVideo": "card-github-dashboard/preview.mp4"
     },
     {
       "id": "card-email-marketing",
@@ -828,7 +857,8 @@
       },
       "fields": [],
       "path": "card-email-marketing",
-      "preview": "card-email-marketing/preview.png"
+      "preview": "card-email-marketing/preview.png",
+      "previewVideo": "card-email-marketing/preview.mp4"
     },
     {
       "id": "card-digital-eguide",
@@ -847,7 +877,8 @@
       },
       "fields": [],
       "path": "card-digital-eguide",
-      "preview": "card-digital-eguide/preview.png"
+      "preview": "card-digital-eguide/preview.png",
+      "previewVideo": "card-digital-eguide/preview.mp4"
     },
     {
       "id": "card-meeting-notes",
@@ -866,7 +897,8 @@
       },
       "fields": [],
       "path": "card-meeting-notes",
-      "preview": "card-meeting-notes/preview.png"
+      "preview": "card-meeting-notes/preview.png",
+      "previewVideo": "card-meeting-notes/preview.mp4"
     },
     {
       "id": "card-kanban",
@@ -885,7 +917,8 @@
       },
       "fields": [],
       "path": "card-kanban",
-      "preview": "card-kanban/preview.png"
+      "preview": "card-kanban/preview.png",
+      "previewVideo": "card-kanban/preview.mp4"
     },
     {
       "id": "card-kami-deck",
@@ -904,7 +937,8 @@
       },
       "fields": [],
       "path": "card-kami-deck",
-      "preview": "card-kami-deck/preview.png"
+      "preview": "card-kami-deck/preview.png",
+      "previewVideo": "card-kami-deck/preview.mp4"
     },
     {
       "id": "card-frontend-slides",
@@ -923,7 +957,8 @@
       },
       "fields": [],
       "path": "card-frontend-slides",
-      "preview": "card-frontend-slides/preview.png"
+      "preview": "card-frontend-slides/preview.png",
+      "previewVideo": "card-frontend-slides/preview.mp4"
     }
   ]
 }
