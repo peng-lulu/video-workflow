@@ -6,8 +6,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.comicdrama.workflow.client.AgnesClient;
 import com.comicdrama.workflow.client.DoubaoClient;
+import com.comicdrama.workflow.client.MagpieClient;
 import com.comicdrama.workflow.service.TaskProgressService;
 import com.comicdrama.workflow.service.CinematicKnowledgeBase;
+import com.comicdrama.workflow.service.PromptTemplateService;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.web.reactive.function.client.WebClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -20,9 +22,12 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/ai")
@@ -33,8 +38,10 @@ public class AiController {
 
     private final AgnesClient agnesClient;
     private final DoubaoClient doubaoClient;
+    private final MagpieClient magpieClient;
     private final TaskProgressService taskService;
     private final CinematicKnowledgeBase knowledgeBase;
+    private final PromptTemplateService promptTemplateService;
     private final ObjectMapper objectMapper;
     private final com.comicdrama.workflow.config.MediaConfig.MediaDirs mediaDirs;
 
@@ -43,6 +50,11 @@ public class AiController {
 
     /** 根据 model 参数路由文本生成：doubao→豆包ego，qwen→千问ego，否则 Agnes（限流时自动降级千问） */
     private Mono<String> routeChat(String prompt, String model) {
+        if (model != null && model.startsWith("magpie:")) {
+            String gwModel = model.substring("magpie:".length());
+            log.info("[routeChat] 使用 magpie 网关, model={}, promptLen={}", gwModel, prompt.length());
+            return magpieClient.chat(prompt, gwModel);
+        }
         if ("doubao".equals(model)) {
             log.info("[routeChat] 使用豆包专家模式, promptLen={}", prompt.length());
             return doubaoClient.askExpert(prompt, 900);
@@ -65,12 +77,31 @@ public class AiController {
 
     /** 根据 model 参数路由图片生成：doubao 走 doubao-cli + PicGo上传，否则走 Agnes */
     private Mono<String> routeImage(String prompt, String size, java.util.List<String> refImages, String mode, String model) {
+        if (model != null && model.startsWith("magpie:")) {
+            // 网关生图目前只支持纯文生图（Xing-Image2.0 不支持 i2i）；带参考图必须走豆包
+            if (refImages != null && !refImages.isEmpty()) {
+                return Mono.error(new RuntimeException("magpie 网关生图暂不支持参考图（i2i），请切换豆包生成关键帧"));
+            }
+            String gwModel = model.substring("magpie:".length());
+            String outputDir = mediaDirs.getBase().resolve("xing-image").toString();
+            log.info("[routeImage] 使用 magpie 网关生图, model={}, promptLen={}", gwModel, prompt.length());
+            return magpieClient.generateImage(prompt, size, gwModel, outputDir);
+        }
         if ("doubao".equals(model)) {
             log.info("[routeImage] 使用豆包生图, promptLen={}, refCount={}", prompt.length(),
                     refImages != null ? refImages.size() : 0);
             // 媒体目录用 MediaConfig 按 jar 位置解析的根（可移植，避免 user.dir 重复拼 code/backend 的双段路径 bug）
             String outputDir = mediaDirs.getBase().resolve("doubao").toString();
-            return doubaoClient.generateImage(prompt, outputDir, refImages)
+            // 关键修复：豆包走 page.setInputFiles，需要本地文件路径；/media/ URL 必须转本地路径，
+            // 否则参考图（角色/场景/道具资产）传不上去，生成图完全没有参考资产
+            java.util.List<String> localRefs = new java.util.ArrayList<>();
+            if (refImages != null) {
+                for (String r : refImages) {
+                    String local = resolveMediaToLocal(r);
+                    localRefs.add(local != null ? local : r); // 公网URL原样保留（doubao脚本无法用，但保留便于排查）
+                }
+            }
+            return doubaoClient.generateImage(prompt, outputDir, localRefs)
                     .flatMap(localPath -> uploadToPicGo(localPath));
         }
         return agnesClient.callAgnesApi(prompt, size, refImages, mode);
@@ -78,6 +109,14 @@ public class AiController {
 
     /** 视频生成路由：doubao 走 ego 驱动 Seedance（图生视频/全能参考），返回 null 表示交给 Agnes */
     private Mono<String> routeVideo(String prompt, String firstFrameUrl, String model) {
+        if (model != null && model.startsWith("magpie:")) {
+            // Xing-Video2.1 经 magpie 网关（每日测试次数受限，见 MagpieClient 计数器）
+            String outputDir = mediaDirs.getBase().resolve("xing-video").toString();
+            String localFrame = resolveMediaToLocal(firstFrameUrl);
+            log.info("[routeVideo] 使用星辰视频(magpie/Xing-Video2.1), promptLen={}, hasFrame={}", prompt.length(), localFrame != null);
+            return magpieClient.generateVideo(prompt, localFrame, 5, "720P", "16:9", outputDir)
+                    .map(localPath -> "/media/xing-video/" + Path.of(localPath).getFileName().toString());
+        }
         if ("doubao".equals(model)) {
             String outputDir = mediaDirs.getBase().resolve("doubao-video").toString();
             java.util.List<String> refs = new java.util.ArrayList<>();
@@ -449,6 +488,17 @@ public class AiController {
         return sb.toString();
     }
 
+    /** magpie 网关模型清单（前端模型下拉用），原样透传网关 JSON */
+    @GetMapping("/magpie/models")
+    public Mono<ResponseEntity<String>> magpieModels() {
+        return magpieClient.listModels()
+                .map(json -> ResponseEntity.ok().header("Content-Type", "application/json").body(json))
+                .onErrorResume(e -> {
+                    log.warn("[magpie/models] 网关不可用: {}", e.getMessage());
+                    return Mono.just(ResponseEntity.status(503).body("{\"error\":\"magpie gateway unavailable: " + e.getMessage() + "\"}"));
+                });
+    }
+
     @PostMapping("/storyboard/generate")
     public Mono<ResponseEntity<Map<String, Object>>> generateStoryboard(@RequestBody Map<String, String> request) {
         String storyText = request.get("storyText");
@@ -492,6 +542,30 @@ public class AiController {
         String systemPrompt = request.get("systemPrompt");
         String model = request.get("model");
         log.info("Generating keyframes for shot: refImages={}, defectNotes.len={}, model={}", refImages.length(), defectNotes.length(), model);
+        return generateKeyframesOnce(shot, refImages, defectNotes, systemPrompt, model)
+                // 景别一致性机检失败 → 自动重试 1 次（漫剧老李机检项：景别一致性）
+                .onErrorResume(ShotTypeMismatchException.class, e -> {
+                    log.warn("Keyframes 景别不一致，自动重试 1 次: {}", e.getMessage());
+                    String retryPrompt = agnesClient.buildKeyframePromptText(shot, refImages, e.getMessage(), systemPrompt);
+                    return routeChat(retryPrompt, model)
+                            .map(content -> {
+                                String cleaned = cleanJsonString(content);
+                                String secondCheck = validateShotTypeConsistency(shot, cleaned);
+                                if (secondCheck != null) {
+                                    log.warn("Keyframes 重试后景别仍不一致，返回重试结果供人工处理: {}", secondCheck);
+                                }
+                                Map<String, Object> response = new java.util.HashMap<>();
+                                response.put("content", cleaned);
+                                response.put("prompt", retryPrompt);
+                                return ResponseEntity.ok(response);
+                            })
+                            .onErrorResume(error -> handleError(error));
+                })
+                .onErrorResume(error -> handleError(error));
+    }
+
+    /** 单次生成（不含重试）：生成 → cleanJson → 景别一致性校验，不一致抛 ShotTypeMismatchException 触发重试 */
+    private Mono<ResponseEntity<Map<String, Object>>> generateKeyframesOnce(String shot, String refImages, String defectNotes, String systemPrompt, String model) {
         String promptText = agnesClient.buildKeyframePromptText(shot, refImages, defectNotes, systemPrompt);
         return routeChat(promptText, model)
                 .map(content -> {
@@ -500,12 +574,75 @@ public class AiController {
                     String cleaned = cleanJsonString(content);
                     log.info("Keyframes CLEANED len={}, first200={}", cleaned != null ? cleaned.length() : 0,
                             cleaned != null && cleaned.length() > 200 ? cleaned.substring(0, 200) : cleaned);
+                    String mismatch = validateShotTypeConsistency(shot, cleaned);
+                    if (mismatch != null) {
+                        throw new ShotTypeMismatchException(mismatch);
+                    }
                     Map<String, Object> response = new java.util.HashMap<>();
                     response.put("content", cleaned);
                     response.put("prompt", promptText);
                     return ResponseEntity.ok(response);
-                })
-                .onErrorResume(error -> handleError(error));
+                });
+    }
+
+    /** 景别一致性机检（漫剧老李机检项）：prompt 内【镜头规格】块的景别词必须与 shotType 字段一致。
+     *  一致返回 null；不一致返回缺陷说明（作为 defectNotes 触发重试）。未知 shotType / 解析失败时跳过校验（不阻塞生成）。 */
+    private String validateShotTypeConsistency(String shotJson, String framesJson) {
+        if (shotJson == null || shotJson.isBlank() || framesJson == null || framesJson.isBlank()) return null;
+        String shotType = null;
+        try {
+            JsonNode root = objectMapper.readTree(shotJson);
+            JsonNode st = root.get("shotType");
+            if (st != null && !st.isNull()) shotType = st.asText().trim();
+        } catch (Exception ignored) { }
+        if (shotType == null || shotType.isEmpty()) return null;
+        // 景别同义词表：shotType → 【镜头规格】块中必须出现的词
+        Map<String, String[]> synonyms = new HashMap<>();
+        synonyms.put("特写", new String[]{"特写", "close-up", "close up", "macro"});
+        synonyms.put("近景", new String[]{"近景", "medium close-up", "medium close up"});
+        synonyms.put("中景", new String[]{"中景", "medium shot"});
+        synonyms.put("全景", new String[]{"全景", "full shot", "wide shot", "full body"});
+        synonyms.put("中远景", new String[]{"中远景", "medium wide", "medium long", "wide shot"});
+        synonyms.put("中近景", new String[]{"中近景", "medium close-up"});
+        String[] expected = synonyms.get(shotType);
+        if (expected == null) {
+            log.info("景别一致性校验跳过：未知 shotType「{}」", shotType);
+            return null;
+        }
+        List<String> problems = new ArrayList<>();
+        try {
+            JsonNode frames = objectMapper.readTree(framesJson);
+            if (!frames.isArray()) return null;
+            Matcher m = Pattern.compile("【镜头规格】([^【\\n]*)").matcher("");
+            for (JsonNode frame : frames) {
+                JsonNode promptNode = frame.get("prompt");
+                if (promptNode == null || promptNode.isNull()) continue;
+                String prompt = promptNode.asText();
+                m.reset(prompt);
+                String spec = m.find() ? m.group(1) : "";
+                if (spec.isEmpty()) continue;  // 无镜头规格块的帧不校验（前端另有审查兜底）
+                boolean hit = false;
+                for (String syn : expected) {
+                    if (spec.contains(syn)) { hit = true; break; }
+                }
+                if (!hit) {
+                    String role = frame.has("role") ? frame.get("role").asText() : "?";
+                    problems.add("帧 role=" + role + " 的【镜头规格】景别词与 shotType「" + shotType + "」不一致（实际「" +
+                            spec.substring(0, Math.min(40, spec.length())) + "」），必须改为「" + shotType + "」景别");
+                }
+            }
+        } catch (Exception e) {
+            log.warn("景别一致性校验解析失败（跳过）: {}", e.getMessage());
+            return null;
+        }
+        if (problems.isEmpty()) return null;
+        return "【景别一致性校验失败（机检）】\n" + String.join("\n", problems) +
+                "\n修复要求：每帧【镜头规格】块的景别词必须与分镜 shotType 字段「" + shotType + "」一致。";
+    }
+
+    /** 景别不一致信号：触发 generateKeyframes 自动重试 1 次 */
+    private static class ShotTypeMismatchException extends RuntimeException {
+        ShotTypeMismatchException(String msg) { super(msg); }
     }
 
     /**
@@ -644,10 +781,12 @@ public class AiController {
         String taskId = taskService.createTask("image-batch", total);
         taskService.markRunning(taskId);
 
-        // 后台并行执行，实时更新进度
+        // 后台执行，实时更新进度
+        // 豆包走 ego-browser，不能高并发（会抢同一 ego 会话导致全部失败），改为串行；
+        // 其他模型（agnes 等）限 4 路并发
+        int concurrency = "doubao".equals(model) ? 1 : Math.min(jobs.size(), 4);
+        log.info("Batch image: total={}, model={}, concurrency={}", total, model, concurrency);
         Flux.fromIterable(jobs)
-                .parallel(jobs.size())
-                .runOn(Schedulers.boundedElastic())
                 .flatMap(job -> {
                     String label = (String) job.getOrDefault("label", "图片");
                     String prompt = (String) job.get("prompt");
@@ -675,9 +814,9 @@ public class AiController {
                                 errResult.put("error", err.getMessage());
                                 taskService.increment(taskId, label + " (失败)", errResult);
                                 return Mono.just(errResult);
-                            });
-                })
-                .sequential()
+                            })
+                            .subscribeOn(Schedulers.boundedElastic());
+                }, concurrency) // 关键：并发必须在 flatMap 上限制，默认 256 会抢爆 ego 会话
                 .collectList()
                 .doOnSuccess(results -> taskService.complete(taskId))
                 .doOnError(err -> taskService.fail(taskId, err.getMessage()))
@@ -711,7 +850,11 @@ public class AiController {
                 model, prompt != null ? prompt.length() : 0, width, height, numFrames, frameRate);
         Mono<String> videoMono = routeVideo(prompt, firstFrameUrl, model);
         if (videoMono == null) {
-            videoMono = agnesClient.generateVideo(prompt, width, height, numFrames, frameRate, firstFrameUrl);
+            // Agnes 视频生成已关闭，仅保留豆包(doubao)与千问(qwen)两条视频引擎
+            return Mono.just(ResponseEntity.status(400).body(Map.of(
+                "error", "Agnes 视频生成已关闭，请使用豆包(model=doubao)或千问(model=qwen)",
+                "detail", "星辰MaaS视频模型(Xing-Video2.0/g-Video2.0)待接入"
+            )));
         }
         return videoMono
                 .map(url -> {
@@ -763,7 +906,18 @@ public class AiController {
                     Integer width = job.get("width") != null ? ((Number) job.get("width")).intValue() : null;
                     Integer height = job.get("height") != null ? ((Number) job.get("height")).intValue() : null;
                     String firstFrameUrl = job.get("firstFrameUrl") != null ? String.valueOf(job.get("firstFrameUrl")) : null;
-                    return agnesClient.generateVideo(prompt, width, height, numFrames, frameRate, firstFrameUrl)
+                    String jobModel = job.getOrDefault("model", "doubao").toString();
+                    // 按 model 路由视频引擎（Agnes 视频已关闭）
+                    Mono<String> jobVideoMono = routeVideo(prompt, firstFrameUrl, jobModel);
+                    if (jobVideoMono == null) {
+                        Map<String, Object> errResult = new HashMap<>();
+                        errResult.put("shotId", shotId);
+                        errResult.put("label", label);
+                        errResult.put("error", "Agnes 视频生成已关闭，请使用豆包(model=doubao)或千问(model=qwen)");
+                        taskService.increment(taskId, label + " (失败)", errResult);
+                        return Mono.just(errResult);
+                    }
+                    return jobVideoMono
                             .map(url -> {
                                 Map<String, Object> result = new HashMap<>();
                                 result.put("shotId", shotId);
@@ -1143,77 +1297,12 @@ public class AiController {
     }
 
     private String buildStoryboardSkeletonPrompt(String storyText, String durationType) {
+        // 模板已迁至 resources/prompts/storyboard_skeleton.txt（版本化），语义与原硬编码文本块一致
         String maxDuration = durationType.equals("10s") ? "10s" : "15s";
-        String ragDictionary = knowledgeBase.getShotPromptDictionary();
-        return """
-                你是电影分镜师。为下列剧本生成逐镜分镜脚本，输出纯 JSON 数组。
-
-                【剧本】
-                """ + storyText + """
-
-
-                """ + ragDictionary + """
-
-
-                【输出结构——每个分镜必须包含以下字段】
-
-                - id: 分镜序号，从1开始递增
-                - coreIntent: 1-4字情绪方向（如"肃杀""惊觉""对峙""爆发"）
-                - shotType: 远景/全景/中景/中近景/近景/特写/俯拍/仰拍/过肩
-                - duration: 秒数，单镜≤""" + maxDuration + """
-                - complexity: "simple"/"normal"/"complex"（根据角色数量、动作复杂度判定）
-                - character: 出场角色字符串，如"凯恩、审判官"
-                - characters: 出场角色名数组，如 ["凯恩","审判官"]（本镜头的角色权威清单）
-                - scene: 本镜头场景位置，如"圣殿废墟·瓦砾堆"
-                - props: 道具清单数组，如 ["光剑残片","战术靴"]，标注归属（如"光剑残片·@凯恩左臂"）
-                - environment: 环境状态（时间、天气、光线、氛围）
-                - timeline: 开场/冲突升级/高潮/转折/收尾/留白
-
-                - segments: 每段数组，包含：
-                  - time: "0-5s"
-                  - frame: 画面描述（景别+机位+角色位置+角色姿态+环境状态，用 @角色名 标注）
-                  - lens: 镜头参数（焦段+景深+焦点落点）
-                  - movement: 运镜方式（推/拉/摇/移/跟/升/降/固定）
-                  - action: 角色动作（每个角色单独描述，@角色名 标注，必须写完整人物姿态，禁止只写碎片化身体部位）
-                  - dialogue: 台词（"@角色名（语气）：'台词'"，无则 null）
-                  - lighting: 光线描述（光源方向+光色+物理落点）
-
-                【示例】
-
-                {
-                  "id": 1,
-                  "coreIntent": "惊觉",
-                  "shotType": "中近景",
-                  "duration": 5,
-                  "complexity": "simple",
-                  "character": "老周、阿萝",
-                  "characters": ["老周", "阿萝"],
-                  "scene": "茶寮·窗边木桌",
-                  "props": ["青瓷茶盏·@老周右手", "粗陶壶·桌角"],
-                  "environment": "午后·天光斜照·窗外街市嘈杂隐约",
-                  "timeline": "冲突升级",
-                  "segments": [
-                    {
-                      "time": "0-5s",
-                      "frame": "中近景，正面略高机位，@老周 端茶的手停在半空，目光锁向 @阿萝 腕部，茶盏微颤。@阿萝 坐于桌对面，右手自然搁在桌沿，腕部疤痕隐约可见。",
-                      "lens": "50mm，中浅景深，焦点在 @老周 瞳孔与茶杯。",
-                      "movement": "缓慢前推",
-                      "action": "@老周 手指扣住杯沿，手背青筋浮起，喉结轻动，视线不肯移开。@阿萝 微微后仰，左手下意识收向袖口。",
-                      "dialogue": "@老周（低声，沙哑）：'……这根疤。'",
-                      "lighting": "天光自窗落在 @老周 半边脸，杯沿反光划过他骤变的神色。"
-                    }
-                  ]
-                }
-
-
-                【最终输出约束】
-                - 只输出纯 JSON 数组，不输出任何 markdown、解释或注释
-                - 每个分镜的 characters/scene/props 必须与实际内容一致
-                - 角色名在 frame/action/dialogue/lighting 中必须用 @ 前置标注
-                - dialogue 无台词时写 null，有台词时含角色名+语气标签
-                - action 中每个角色必须有完整姿态描述（位置+姿态+视觉特征），禁止只写碎片化身体部位
-                - 每镜头 segments 段数：1-2段（短镜头），3段（长镜头/动作戏），最多不超过3段
-                """;
+        return promptTemplateService.render("storyboard_skeleton", Map.of(
+                "storyText", storyText == null ? "" : storyText,
+                "ragDictionary", knowledgeBase.getShotPromptDictionary(),
+                "maxDuration", maxDuration));
     }
 
     /**
@@ -1517,5 +1606,34 @@ private String buildRegeneratePrompt(String storyText, String currentStoryboard,
                     return Mono.just(ResponseEntity.internalServerError()
                             .body(Map.of("error", e.getMessage(), "model", "doubao-image")));
                 });
+    }
+
+    /**
+     * 资产卡图像提示词（角色卡/身份板、场景图、道具图）——模板文件化渲染
+     * 入参：{ type: "character"|"scene"|"prop", name: String, sheet: 人设/场景/道具字段JSON, style: 风格token }
+     * 出参：{ prompt: 完整提示词, template: 模板名, version: 模板版本 }
+     */
+    @PostMapping("/asset/prompt")
+    public Mono<ResponseEntity<Map<String, Object>>> assetPrompt(@RequestBody Map<String, String> request) {
+        String type = request.getOrDefault("type", "character");
+        String name = request.getOrDefault("name", "");
+        String sheet = request.getOrDefault("sheet", "");
+        String style = request.getOrDefault("style", "");
+        String templateName;
+        String prompt;
+        if ("character".equals(type)) {
+            templateName = "asset_character";
+            prompt = promptTemplateService.renderCharacterCardPrompt(name, sheet, style);
+        } else {
+            templateName = "asset_scene_prop";
+            prompt = promptTemplateService.renderScenePropPrompt(type, name, sheet, style);
+        }
+        log.info("[PromptTemplate] asset prompt: template={}, version={}, name={}",
+                templateName, promptTemplateService.version(templateName), name);
+        Map<String, Object> response = new HashMap<>();
+        response.put("prompt", prompt);
+        response.put("template", templateName);
+        response.put("version", promptTemplateService.version(templateName));
+        return Mono.just(ResponseEntity.ok(response));
     }
 }

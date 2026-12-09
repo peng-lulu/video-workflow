@@ -1,0 +1,177 @@
+package com.comicdrama.workflow.client;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Map;
+
+/**
+ * 本地 magpie 网关客户端（OpenAI 兼容，默认 127.0.0.1:3425）。
+ * 文本：/v1/chat/completions；生图：/v1/images/generations；视频：/v1/videos（提交/轮询/下载）。
+ */
+@Component
+public class MagpieClient {
+
+    private static final Logger log = LoggerFactory.getLogger(MagpieClient.class);
+    private final WebClient webClient;
+    private final ObjectMapper objectMapper;
+
+    @Value("${magpie.base-url:http://127.0.0.1:3425}")
+    private String baseUrl;
+
+    @Value("${magpie.image-model:teleai-maas/Xing-Image2.0}")
+    private String defaultImageModel;
+
+    @Value("${magpie.video-model:teleai-maas/Xing-Video2.1}")
+    private String defaultVideoModel;
+
+    @Value("${magpie.video-daily-limit:10}")
+    private int videoDailyLimit;
+
+    public MagpieClient(WebClient webClient, ObjectMapper objectMapper) {
+        this.webClient = webClient;
+        this.objectMapper = objectMapper;
+    }
+
+    public String getBaseUrl() { return baseUrl; }
+    public String getDefaultImageModel() { return defaultImageModel; }
+    public String getDefaultVideoModel() { return defaultVideoModel; }
+
+    /** 网关模型清单（原样透传 JSON） */
+    public Mono<String> listModels() {
+        return webClient.get().uri(baseUrl + "/v1/models")
+                .retrieve().bodyToMono(String.class)
+                .timeout(Duration.ofSeconds(20));
+    }
+
+    /** 文本生成：model 为网关内模型 id（如 doubao/qwen3-8-max） */
+    public Mono<String> chat(String prompt, String modelId) {
+        Map<String, Object> body = Map.of(
+                "model", modelId,
+                "messages", new Object[]{Map.of("role", "user", "content", prompt)});
+        log.info("[Magpie] chat model={}, promptLen={}", modelId, prompt.length());
+        return webClient.post().uri(baseUrl + "/v1/chat/completions")
+                .header("Content-Type", "application/json")
+                .bodyValue(body)
+                .retrieve().bodyToMono(String.class)
+                .timeout(Duration.ofSeconds(300))
+                .map(json -> {
+                    try {
+                        JsonNode n = objectMapper.readTree(json);
+                        JsonNode c = n.path("choices").path(0).path("message").path("content");
+                        return c.isMissingNode() || c.isNull() ? "" : c.asText();
+                    } catch (Exception e) {
+                        throw new RuntimeException("magpie 返回解析失败: " + e.getMessage());
+                    }
+                });
+    }
+
+    /** 文生图（t2i）：magpie 返回公网 url，这里下载落盘到 outputDir，返回 /media/xing-image/<文件名> */
+    public Mono<String> generateImage(String prompt, String size, String modelId, String outputDir) {
+        String m = (modelId == null || modelId.isBlank()) ? defaultImageModel : modelId;
+        Map<String, Object> body = Map.of("model", m, "prompt", prompt, "n", 1, "size", size == null ? "1024x576" : size);
+        log.info("[Magpie] image model={}, size={}, promptLen={}", m, size, prompt.length());
+        return webClient.post().uri(baseUrl + "/v1/images/generations")
+                .header("Content-Type", "application/json")
+                .bodyValue(body)
+                .retrieve().bodyToMono(String.class)
+                .timeout(Duration.ofSeconds(180))
+                .flatMap(json -> Mono.fromCallable(() -> {
+                    JsonNode n = objectMapper.readTree(json);
+                    JsonNode u = n.path("data").path(0).path("url");
+                    if (u.isMissingNode() || u.isNull()) throw new RuntimeException("magpie 生图无 url: " + json.substring(0, Math.min(200, json.length())));
+                    byte[] img = webClient.get().uri(u.asText()).retrieve().bodyToMono(byte[].class)
+                            .timeout(Duration.ofSeconds(120)).block();
+                    if (img == null || img.length == 0) throw new RuntimeException("magpie 生图下载为空");
+                    Path dir = Path.of(outputDir);
+                    Files.createDirectories(dir);
+                    String name = "xing_" + System.currentTimeMillis() + ".jpg";
+                    Files.write(dir.resolve(name), img);
+                    log.info("[Magpie] image saved {}/{} ({} bytes)", outputDir, name, img.length);
+                    return "/media/xing-image/" + name;
+                }).subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic()));
+    }
+
+    /** 视频生成：提交 → 轮询 → 下载到 outputDir，返回本地文件路径。带每日次数限制。 */
+    public Mono<String> generateVideo(String prompt, String firstFrameLocal, int seconds, String size, String aspect, String outputDir) {
+        return Mono.fromCallable(() -> {
+            Path dir = Path.of(outputDir);
+            Files.createDirectories(dir);
+            checkAndBumpDailyCounter(dir);
+
+            Object refImage = null;
+            if (firstFrameLocal != null && Files.exists(Path.of(firstFrameLocal))) {
+                byte[] b = Files.readAllBytes(Path.of(firstFrameLocal));
+                String b64 = java.util.Base64.getEncoder().encodeToString(b);
+                refImage = "data:image/png;base64," + b64;
+            }
+            java.util.Map<String, Object> body = new java.util.HashMap<>();
+            body.put("model", defaultVideoModel);
+            body.put("prompt", prompt);
+            body.put("seconds", String.valueOf(seconds <= 0 ? 5 : seconds));
+            body.put("size", size == null ? "720P" : size);
+            body.put("aspect_ratio", aspect == null ? "16:9" : aspect);
+            if (refImage != null) body.put("input_reference", refImage);
+
+            String submit = webClient.post().uri(baseUrl + "/v1/videos")
+                    .header("Content-Type", "application/json")
+                    .bodyValue(body)
+                    .retrieve().bodyToMono(String.class)
+                    .timeout(Duration.ofSeconds(60))
+                    .block();
+            JsonNode sn = objectMapper.readTree(submit);
+            String id = sn.path("id").asText();
+            if (id == null || id.isBlank()) throw new RuntimeException("magpie 视频提交无 id: " + submit);
+            log.info("[Magpie] video submitted id={}", id);
+
+            long deadline = System.currentTimeMillis() + 15 * 60 * 1000L;
+            String status = "";
+            while (System.currentTimeMillis() < deadline) {
+                Thread.sleep(8000);
+                String st = webClient.get().uri(baseUrl + "/v1/videos/" + id)
+                        .retrieve().bodyToMono(String.class).timeout(Duration.ofSeconds(30)).block();
+                JsonNode n = objectMapper.readTree(st);
+                status = n.path("status").asText();
+                log.info("[Magpie] video {} status={} progress={}", id, status, n.path("progress").asInt());
+                if ("completed".equals(status)) break;
+                if ("failed".equals(status) || "cancelled".equals(status)) throw new RuntimeException("magpie 视频失败: " + st);
+            }
+            if (!"completed".equals(status)) throw new RuntimeException("magpie 视频超时（15分钟）");
+
+            byte[] video = webClient.get().uri(baseUrl + "/v1/videos/" + id + "/content")
+                    .retrieve().bodyToMono(byte[].class)
+                    .timeout(Duration.ofSeconds(180))
+                    .block();
+            if (video == null || video.length == 0) throw new RuntimeException("magpie 视频下载为空");
+            Path out = dir.resolve("xing_" + System.currentTimeMillis() + ".mp4");
+            Files.write(out, video);
+            log.info("[Magpie] video saved {} ({} bytes)", out, video.length);
+            return out.toString();
+        }).subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic());
+    }
+
+    private void checkAndBumpDailyCounter(Path dir) throws Exception {
+        Path f = dir.resolve("_daily_count");
+        String today = LocalDate.now().toString();
+        int count = 0;
+        if (Files.exists(f)) {
+            String[] parts = Files.readString(f).trim().split("\\s+");
+            if (parts.length == 2 && parts[0].equals(today)) count = Integer.parseInt(parts[1]);
+        }
+        if (count >= videoDailyLimit) {
+            throw new RuntimeException("星辰视频今日测试已达上限 " + videoDailyLimit + " 次（owner 定的纪律），明天再试");
+        }
+        Files.writeString(f, today + " " + (count + 1));
+    }
+}

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import com.comicdrama.workflow.service.CinematicKnowledgeBase;
+import com.comicdrama.workflow.service.PromptTemplateService;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -19,9 +20,13 @@ public class AgnesClient {
 
     private static final Logger log = LoggerFactory.getLogger(AgnesClient.class);
 
+    /** keyframe_per_shot.txt 中合成区与默认系统 prompt 的分隔标记 */
+    private static final String KEYFRAME_COMPOSITION_MARKER = "\n===PROMPT_COMPOSITION===\n";
+
     private final WebClient webClient;
     private final ObjectMapper objectMapper;
     private final CinematicKnowledgeBase knowledgeBase;
+    private final PromptTemplateService promptTemplateService;
 
     @Value("${agnes.api.base-url}")
     private String baseUrl;
@@ -29,10 +34,12 @@ public class AgnesClient {
     @Value("${agnes.api.api-key}")
     private String apiKey;
 
-    public AgnesClient(WebClient webClient, ObjectMapper objectMapper, CinematicKnowledgeBase knowledgeBase) {
+    public AgnesClient(WebClient webClient, ObjectMapper objectMapper, CinematicKnowledgeBase knowledgeBase,
+                       PromptTemplateService promptTemplateService) {
         this.webClient = webClient;
         this.objectMapper = objectMapper;
         this.knowledgeBase = knowledgeBase;
+        this.promptTemplateService = promptTemplateService;
     }
 
     public Mono<String> generateStory(Map<String, String> config) {
@@ -857,58 +864,95 @@ public class AgnesClient {
                 ? "\n\n【上一轮自检发现的缺陷（必须在本轮修复）】\n" + defectNotes + "\n\n修复要求：针对每条缺陷，在对应帧的 prompt 中修正。不要重复上一轮的错误。\n"
                 : "";
 
-        String sysPart = (systemPrompt != null && !systemPrompt.isBlank()) ? systemPrompt : buildDefaultKeyframeSystemPrompt();
+        String sysPart = (systemPrompt != null && !systemPrompt.isBlank()) ? systemPrompt : keyframeDefaultSystemPrompt();
 
-        return sysPart
-                + "\n\n【分镜上下文】\n" + shotJson
-                + "\n\n【参考图（按上传顺序）】\n" + refImagesJson
-                + defectSection;
+        // 必须让模型优先读到“剧情动作指令（来自 segments）”，从而消除分镜与提示词的脱节。
+        String segmentsInstructionBlock = buildSegmentsInstructionBlock(shotJson);
+
+        String rendered = promptTemplateService.fill(keyframeCompositionTemplate(), Map.of(
+                "segmentsBlock", segmentsInstructionBlock,
+                "systemPrompt", sysPart,
+                "shotJson", shotJson == null ? "" : shotJson,
+                "refImagesJson", refImagesJson == null ? "" : refImagesJson,
+                "defectSection", defectSection));
+        log.info("[PromptTemplate] template=keyframe_per_shot, version={}", promptTemplateService.version("keyframe_per_shot"));
+        return rendered;
     }
 
-    private String buildDefaultKeyframeSystemPrompt() {
-        return """
-                你是AI电影摄影师和关键帧设计师。为分镜生成可直接用于AI图像生成的帧图提示词。
+    /** 默认系统 prompt：keyframe_per_shot.txt 的 ===PROMPT_COMPOSITION=== 分隔线之前的部分 */
+    private String keyframeDefaultSystemPrompt() {
+        String raw = promptTemplateService.load("keyframe_per_shot");
+        int idx = raw.indexOf(KEYFRAME_COMPOSITION_MARKER);
+        return idx > 0 ? raw.substring(0, idx).trim() : raw;
+    }
 
-                【帧数规则】
-                按 complexity 字段决定输出帧数：
-                - "simple"：1 帧（role: start）
-                - "normal"：2 帧（role: start + end）
-                - "complex"：3 帧（role: start + turn + end）
+    /** 合成模板：keyframe_per_shot.txt 的 ===PROMPT_COMPOSITION=== 分隔线之后的部分 */
+    private String keyframeCompositionTemplate() {
+        String raw = promptTemplateService.load("keyframe_per_shot");
+        int idx = raw.indexOf(KEYFRAME_COMPOSITION_MARKER);
+        return idx > 0 ? raw.substring(idx + KEYFRAME_COMPOSITION_MARKER.length()) : "";
+    }
 
-                【铁律】
-                1. 单帧单瞬：每帧只有一个凝固瞬间。禁用「即将」「正在」「开始」等过程词。
-                2. 单帧主动作唯一：从分镜 action 中只选一个最具视觉冲击力的动作作为本帧主动作。其余动作分配给其他帧，或降级为身体惯性残留（如"手臂尚在半空"）。禁止一帧内出现两个以上方向不同的主动作。
-                3. 视觉重心：每帧必须有一个明确的视觉重心（hero element）——观众第一眼看到的东西。焦点、构图、景深虚实都服务于它，其他元素是衬托。
-                4. 景别决定描述范围：特写只写焦点区域（手部/面部/物件）；近景写胸部以上；中景写膝盖以上；全景/远景才写全身。禁止在近景/特写帧中描述全身姿态。
-                5. 因果链条：帧间严格因果——前帧动作导致后帧状态变化。
-                6. 空间锁定：同场景相邻帧机位方位角偏差不超过90度。
-                7. 逐帧独立：每帧只写本帧肉眼可见的视觉元素，不引用前帧内容，不写内心活动。
-                8. 视觉化表达：所有描述必须是"摄影机能拍到的"。禁止写"紧绷""隐忍""压抑"等内心词，改为具体可见的视觉锚点（如"指节发白""下颌咬紧""肩膀耸起"）。
+    /**
+     * 从 shotJson.segments[] 提取 time/frame/action/dialogue/lighting，并以固定块形式注入 prompt。
+     */
+    private String buildSegmentsInstructionBlock(String shotJson) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【剧情动作指令（来自 segments）】\n");
 
-                【输出格式——每帧用【】块分隔】
+        if (shotJson == null || shotJson.isBlank()) {
+            sb.append("（shotJson 为空）");
+            return sb.toString();
+        }
 
-                【风格】写实电影质感，Arri Alexa，电影级体积光，16:9宽银幕，8K静帧（根据项目题材调整，不局限于国风）
-                【画面内容】一句自然口语描述画面中肉眼可见的核心视觉事实。像给摄影师口头说戏，不用"定格""凝在""姿态""状态"等抽象词。
-                【视觉重心】本帧画面中观众第一眼看到的东西（一个词或短语）
-                【镜头规格】景别 + 焦段 + 机位方向(X点钟) + 机位高度 + 景深 + 焦点落点（焦点必须落在视觉重心上）
-                【构图】视觉重心在画面中的位置 + 前景/中景/背景层次
-                【主体·角色名】角色在画面中可见的身体部分 + 姿态 + 手持物状态（@角色名 标注，每个角色一行。景别裁切掉的部分不写）
-                【表情】仅描述处于焦平面上的角色五官细节。虚化区域的角色只写轮廓情绪（如"低头，肩部紧绷"），不写五官。若本帧无面部入画则写"（本帧无面部入画）"
-                【光效】主光源方向 + 色温(K) + 在视觉重心上的光影效果 + 环境光
-                【场景·场景名】@场景名 + 空间当前可见状态（仅写画面中实际出现的元素）
-                【道具·道具名】@道具名 + 精确位置与形态（每个道具一行，仅写本帧可见的道具）
-                【排除项】--no 模糊，低质，变形，多指(6指/4指)，肢体扭曲，肢体融合，面部融合，透视错误，过曝，死黑，对称构图，镜头畸变，光斑杂乱，浮空物体，纹理接缝，重复背景图案，背景扭曲，不自然反射，多余角色（除@本帧角色外），凭空添加物品
+        try {
+            JsonNode root = objectMapper.readTree(shotJson);
+            JsonNode segments = root.get("segments");
 
-                【最终输出——纯JSON数组】
-                [
-                  {
-                    "role": "start"|"turn"|"end",
-                    "label": "起势"|"转折"|"收势",
-                    "frame_stage": "蓄力开端"|"转折悬停"|"结果落定",
-                    "prompt": "【风格】...\n【画面内容】...\n【视觉重心】...\n【镜头规格】...\n【构图】...\n【主体·角色名】...\n【表情】...\n【光效】...\n【场景·场景名】...\n【道具·道具名】...\n【排除项】..."
-                  }
-                ]
+            if (segments == null || !segments.isArray()) {
+                sb.append("（未在 shotJson.segments 中找到 segments 数组；请直接依据【分镜上下文】解析）");
+                return sb.toString();
+            }
 
-                只输出纯JSON数组，不输出markdown或解释。prompt字段内各【】块用\\n分隔。
-                """;
-    }}
+            for (int i = 0; i < segments.size(); i++) {
+                JsonNode seg = segments.get(i);
+                sb.append("- segments[").append(i).append("]");
+
+                JsonNode time = seg.get("time");
+                if (time != null && !time.isNull()) {
+                    sb.append(" time=").append(time.asText());
+                }
+
+                JsonNode frame = seg.get("frame");
+                if (frame != null && !frame.isNull()) {
+                    sb.append(" frame=").append(frame.asText());
+                }
+
+                JsonNode action = seg.get("action");
+                if (action != null && !action.isNull()) {
+                    sb.append(" action=").append(action.asText());
+                }
+
+                JsonNode dialogue = seg.get("dialogue");
+                if (dialogue != null && !dialogue.isNull()) {
+                    sb.append(" dialogue=").append(dialogue.asText());
+                }
+
+                JsonNode lighting = seg.get("lighting");
+                if (lighting != null && !lighting.isNull()) {
+                    sb.append(" lighting=").append(lighting.asText());
+                }
+
+                sb.append("\n");
+            }
+
+            return sb.toString().trim();
+        } catch (Exception e) {
+            // 解析失败时：至少要让 prompt 保留 shotJson 原文（由调用方的【分镜上下文】块承担）。
+            sb.append("（segments 解析失败；将仅依据【分镜上下文】中的 shotJson 原文）");
+            return sb.toString();
+        }
+    }
+
+
+}

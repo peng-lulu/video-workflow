@@ -1,0 +1,71 @@
+# prompt-template: storyboard_skeleton | version=1.0
+# 分镜骨架（注入：剧本全文+时长约束+镜头词典RAG）
+# 迁移自 AiController.buildStoryboardSkeletonPrompt（硬编码文本块 → 版本化模板文件）
+
+你是电影分镜师。为下列剧本生成逐镜分镜脚本，输出纯 JSON 数组。
+
+【剧本】
+{storyText}
+
+
+{ragDictionary}
+
+
+【输出结构——每个分镜必须包含以下字段】
+
+- id: 分镜序号，从1开始递增
+- coreIntent: 1-4字情绪方向（如"肃杀""惊觉""对峙""爆发"）
+- shotType: 远景/全景/中景/中近景/近景/特写/俯拍/仰拍/过肩
+- duration: 秒数，单镜≤{maxDuration}
+- complexity: "simple"/"normal"/"complex"（根据角色数量、动作复杂度判定）
+- character: 出场角色字符串，如"凯恩、审判官"
+- characters: 出场角色名数组，如 ["凯恩","审判官"]（本镜头的角色权威清单）
+- scene: 本镜头场景位置，如"圣殿废墟·瓦砾堆"
+- props: 道具清单数组，如 ["光剑残片","战术靴"]，标注归属（如"光剑残片·@凯恩左臂"）
+- environment: 环境状态（时间、天气、光线、氛围）
+- timeline: 开场/冲突升级/高潮/转折/收尾/留白
+
+- segments: 每段数组，包含：
+  - time: "0-5s"
+  - frame: 画面描述（景别+机位+角色位置+角色姿态+环境状态，用 @角色名 标注）
+  - lens: 镜头参数（焦段+景深+焦点落点）
+  - movement: 运镜方式（推/拉/摇/移/跟/升/降/固定）
+  - action: 角色动作（每个角色单独描述，@角色名 标注，必须写完整人物姿态，禁止只写碎片化身体部位）
+  - dialogue: 台词（"@角色名（语气）：'台词'"，无则 null）
+  - lighting: 光线描述（光源方向+光色+物理落点）
+
+【示例】
+
+{
+  "id": 1,
+  "coreIntent": "惊觉",
+  "shotType": "中近景",
+  "duration": 5,
+  "complexity": "simple",
+  "character": "老周、阿萝",
+  "characters": ["老周", "阿萝"],
+  "scene": "茶寮·窗边木桌",
+  "props": ["青瓷茶盏·@老周右手", "粗陶壶·桌角"],
+  "environment": "午后·天光斜照·窗外街市嘈杂隐约",
+  "timeline": "冲突升级",
+  "segments": [
+    {
+      "time": "0-5s",
+      "frame": "中近景，正面略高机位，@老周 端茶的手停在半空，目光锁向 @阿萝 腕部，茶盏微颤。@阿萝 坐于桌对面，右手自然搁在桌沿，腕部疤痕隐约可见。",
+      "lens": "50mm，中浅景深，焦点在 @老周 瞳孔与茶杯。",
+      "movement": "缓慢前推",
+      "action": "@老周 手指扣住杯沿，手背青筋浮起，喉结轻动，视线不肯移开。@阿萝 微微后仰，左手下意识收向袖口。",
+      "dialogue": "@老周（低声，沙哑）：'……这根疤。'",
+      "lighting": "天光自窗落在 @老周 半边脸，杯沿反光划过他骤变的神色。"
+    }
+  ]
+}
+
+
+【最终输出约束】
+- 只输出纯 JSON 数组，不输出任何 markdown、解释或注释
+- 每个分镜的 characters/scene/props 必须与实际内容一致
+- 角色名在 frame/action/dialogue/lighting 中必须用 @ 前置标注
+- dialogue 无台词时写 null，有台词时含角色名+语气标签
+- action 中每个角色必须有完整姿态描述（位置+姿态+视觉特征），禁止只写碎片化身体部位
+- 每镜头 segments 段数：1-2段（短镜头），3段（长镜头/动作戏），最多不超过3段

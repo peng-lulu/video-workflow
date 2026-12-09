@@ -279,10 +279,28 @@ public class DoubaoClient {
 
     // ============ 图片生成（同步等待）============
 
+    /**
+     * 豆包生图全局串行锁：doGenerate 的六个临时文件（_img_prompt.txt 等）写在 egoDir 固定路径，
+     * 并发调用会互相覆盖 prompt/refs/outdir 导致串数据（批量 flatMap 已限 concurrency=1，
+     * 但手工单发调用仍可能重叠——本锁兜底，任何入口都安全）。
+     */
+    private static final java.util.concurrent.locks.ReentrantLock DOUBAO_IMAGE_LOCK =
+            new java.util.concurrent.locks.ReentrantLock();
+
     public Mono<String> generateImage(String prompt, String outputDir, java.util.List<String> refImages) {
         return Mono.fromCallable(() -> {
-            log.info("[DoubaoImage] 调用豆包生图, prompt长度={}, outputDir={}, refCount={}",
-                    prompt.length(), outputDir, refImages != null ? refImages.size() : 0);
+            DOUBAO_IMAGE_LOCK.lock();
+            try {
+                return doGenerateImageLocked(prompt, outputDir, refImages);
+            } finally {
+                DOUBAO_IMAGE_LOCK.unlock();
+            }
+            });
+    }
+
+    private String doGenerateImageLocked(String prompt, String outputDir, java.util.List<String> refImages) throws Exception {
+        log.info("[DoubaoImage] 调用豆包生图, prompt长度={}, outputDir={}, refCount={}",
+                prompt.length(), outputDir, refImages != null ? refImages.size() : 0);
             Path outPath = Path.of(outputDir);
             Files.createDirectories(outPath);
 
@@ -297,7 +315,6 @@ public class DoubaoClient {
                 }
             }
             throw new RuntimeException("豆包生图失败（已重试）: " + lastErr.getMessage(), lastErr);
-        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     private String doGenerate(String prompt, String outputDir, java.util.List<String> refImages, int attempt) throws Exception {
