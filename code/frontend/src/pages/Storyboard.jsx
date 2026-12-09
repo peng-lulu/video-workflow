@@ -1480,7 +1480,7 @@ function computeTransitions(shots) {
 }
 
 export default function Storyboard({ currentProject, onNavigate, onSave }) {
-  const [aiModel, setAiModel] = useState('agnes')
+  const [aiModel, setAiModel] = useState('doubao')
   const [storyContent, setStoryContent] = useState('')
   const [storyboardData, setStoryboardData] = useState(null)
   const [durationType, setDurationType] = useState('15s')
@@ -2176,9 +2176,15 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       }
     }
     // 兜底：使用最后一轮结果（同样硬注入参考图）
-    const finalFrames = keyframes && keyframes.length > 0
-      ? injectRefBlockIntoKeyframes(keyframes, matchedCharacters, matchedScenes, matchedProps)
-      : [{ role: 'start', label: '起势', prompt: '（AI 生成失败，请手动补充）' }]
+    // 关键修复：若 AI 全部失败（keyframes 为空），绝不用“失败兜底文案”覆盖已有真实提示词，
+    // 改为保留 shot 原有 frames（含 prompt/url），避免数据丢失。
+    if (!keyframes || keyframes.length === 0) {
+      const preserved = shot.frames && Object.keys(shot.frames).length > 0
+        ? { ...shot.frames }
+        : buildFramesFromPrompts([], shot)
+      return { ...shot, frames: preserved }
+    }
+    const finalFrames = injectRefBlockIntoKeyframes(keyframes, matchedCharacters, matchedScenes, matchedProps)
     return { ...shot, frames: buildFramesFromPrompts(finalFrames, shot) }
   }
 
@@ -2272,14 +2278,26 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
 
   /**
    * 从 AI 返回的 keyframes 数组构建 frames 结构（按 role 索引）
+   * 关键修复：按 shot 的 complexity/duration 强制补齐应有的 role，
+   * 防止 AI 少返回 role（例如 normal 应 2 帧却只回 1 帧）导致第二张/第三张缺失。
    */
-  const buildFramesFromPrompts = (keyframes) => {
+  const buildFramesFromPrompts = (keyframes, shot) => {
+    // 按 shot 声明推算应有帧数与 role（若 AI 未给足，用空 prompt 占位，保证 UI 能继续生图）
+    const count = shot?.keyframeCount
+      ?? pickKeyframeCount(shot?.complexity, shot?.duration)
+    const roles = buildKeyframeRoles(count)
+
     const frames = {}
+    // 先按应有 role 建占位（保证第二/第三帧不消失）
+    roles.forEach((role) => {
+      frames[role] = { url: '', prompt: '' }
+    })
+    // 再覆盖 AI 实际返回的 role（优先级更高，保留 AI 给到的 prompt）
     keyframes.forEach((kf) => {
-      if (kf.role) {
+      if (kf.role && frames[kf.role]) {
         frames[kf.role] = {
-          url: '',
-          prompt: kf.prompt || ''
+          url: frames[kf.role].url || '',
+          prompt: kf.prompt || frames[kf.role].prompt || ''
         }
       }
     })
@@ -2596,12 +2614,19 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
     }
     const library = parseLibraryWithFallback(currentProject)
     const jobs = []
+    let skippedFallback = 0
     for (let shotIndex = 0; shotIndex < storyboardData.length; shotIndex++) {
       const shot = storyboardData[shotIndex]
       const roles = buildKeyframeRoles(shot.keyframeCount || 3)
       for (const role of roles) {
         const frame = shot.frames?.[role]
         if (frame?.url || frame?.sharedFrom) continue
+        // 闸门：兜底/空提示词帧不进生图队列（白烧额度的教训）
+        const existingPrompt = (frame?.prompt || '').trim()
+        if (existingPrompt.includes('AI 生成失败') || (existingPrompt && existingPrompt.length < 20)) {
+          skippedFallback++
+          continue
+        }
         const { matchedCharacters, matchedScenes, matchedProps, refLabels, refImages } = findAssetRefsForShot(shot, library)
         const hasRefImages = matchedCharacters.some(c => c.imageUrl) || matchedScenes.some(s => s.imageUrl)
         // 优先使用AI已生成的Pavo结构化prompt（含硬注入参考图），否则回退到手动构建
@@ -2633,10 +2658,12 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
       }
     }
     if (jobs.length === 0) {
-      alert('所有关键帧都已生成')
+      alert(skippedFallback > 0
+        ? `没有可生成的帧：${skippedFallback} 帧的提示词是兜底/空文本，先重新生成这些帧的提示词`
+        : '所有关键帧都已生成')
       return
     }
-    if (!confirm(`确定要批量生成 ${jobs.length} 个关键帧吗？`)) return
+    if (!confirm(`确定要批量生成 ${jobs.length} 个关键帧吗？${skippedFallback > 0 ? `\n（跳过 ${skippedFallback} 个提示词缺失的帧）` : ''}`)) return
     setBatchTaskId(null)
     setTimeout(async () => {
       try {

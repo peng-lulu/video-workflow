@@ -4,7 +4,7 @@ import axios from 'axios'
 import ModelToggle from '../components/ModelToggle'
 
 export default function StoryCreation({ currentProject, onNavigate, onSave }) {
-  const [aiModel, setAiModel] = useState('agnes')
+  const [aiModel, setAiModel] = useState('doubao')
   const [currentStep, setCurrentStep] = useState(1)
   const [storyContent, setStoryContent] = useState('')
   const [genreList, setGenreList] = useState('')

@@ -206,7 +206,7 @@ function extractActionFromPrompt(prompt) {
 }
 
 export default function VideoGeneration({ currentProject, onNavigate }) {
-  const [aiModel, setAiModel] = useState('agnes')
+  const [aiModel, setAiModel] = useState('doubao')
   const [storyboardData, setStoryboardData] = useState(null)
   const [videoClips, setVideoClips] = useState({})  // { [shotId]: { url, duration, prompt, status } }
   const [loading, setLoading] = useState({})  // { [shotId]: true/false }
@@ -339,6 +339,7 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
         numFrames,
         frameRate: 24,
         firstFrameUrl,
+        model: aiModel,
       }
     })
 

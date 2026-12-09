@@ -50,7 +50,7 @@ async function urlToBase64(url) {
 }
 
 export default function AssetExtraction({ currentProject, onNavigate, onSave }) {
-  const [aiModel, setAiModel] = useState('agnes')
+  const [aiModel, setAiModel] = useState('doubao')
   const [storyContent, setStoryContent] = useState('')
   const [assetsData, setAssetsData] = useState(null)
   // imageMap 数据结构：
