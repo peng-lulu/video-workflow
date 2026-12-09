@@ -8,6 +8,37 @@ import {
 const POLL_INTERVAL = 2000        // 2s
 const POLL_MAX_MS = 5 * 60 * 1000  // 最长 5 分钟
 
+// 模板 still 预览图：由后端 /templates/openmotion/** 静态映射提供，
+// catalog.preview 为相对路径（如 "brand-stripe/preview.png"）。
+const previewUrl = (tpl) =>
+  tpl?.preview ? `/templates/openmotion/${tpl.preview}` : null
+
+/**
+ * 模板预览缩略图：16:9 容器内 contain 显示；加载失败回退为占位块，
+ * 不阻塞卡片其余信息。
+ */
+function TemplateThumb({ url, className = '' }) {
+  const [failed, setFailed] = useState(false)
+  if (failed || !url) {
+    return (
+      <div className={`aspect-video rounded-lg bg-bg-elevated border border-border-default flex items-center justify-center ${className}`}>
+        <ImageIcon className="w-5 h-5 text-text-muted" />
+      </div>
+    )
+  }
+  return (
+    <div className={`relative aspect-video rounded-lg overflow-hidden bg-black/60 border border-border-default ${className}`}>
+      <img
+        src={url}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="w-full h-full object-contain"
+      />
+    </div>
+  )
+}
+
 /**
  * 模板市场页（W2）
  *
@@ -158,6 +189,13 @@ export default function TemplateMarket() {
 
   const busy = submitting || (task && task.status !== 'completed' && task.status !== 'failed' && !formError)
 
+  // 卡片缩略图：有 preview 就显示，加载失败由 TemplateThumb 回退占位
+  const cardThumb = (tpl) => {
+    const url = previewUrl(tpl)
+    if (!url) return null
+    return <TemplateThumb url={url} className="mb-3" />
+  }
+
   return (
     <div className="min-h-screen pt-16 bg-bg-page">
       <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
@@ -195,6 +233,8 @@ export default function TemplateMarket() {
                   selected?.id === tpl.id ? 'border-primary ring-1 ring-primary/40' : 'border-border-default'
                 }`}
               >
+                {/* still 预览缩略图 */}
+                {cardThumb(tpl)}
                 <div className="mb-2">
                   <h3 className="font-semibold text-text-primary leading-snug mb-1">{tpl.name}</h3>
                   {renderBadge(tpl)}
@@ -243,6 +283,10 @@ export default function TemplateMarket() {
             </div>
 
             <div className="p-5 space-y-4">
+              {/* 详情预览：hover 卡片缩略图的放大版（同图，详情里默认展示） */}
+              {previewUrl(selected) && (
+                <TemplateThumb url={previewUrl(selected)} />
+              )}
               <div className="flex items-center gap-2">
                 {renderBadge(selected)}
                 <span className="text-[11px] text-text-muted">

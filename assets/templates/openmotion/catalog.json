@@ -20,7 +20,8 @@
       "fields": [
         { "name": "brandWord", "label": "品牌词（结尾落版）", "required": false, "default": "OpenDesign" }
       ],
-      "path": "motion-studies"
+      "path": "motion-studies",
+      "preview": "motion-studies/preview.png"
     },
     {
       "id": "brand-anthropic",
@@ -42,7 +43,8 @@
         { "name": "panelHeader", "label": "面板标题", "required": false, "default": "Brand palette" },
         { "name": "headline", "label": "主标题", "required": false, "default": "Cut in<br>full color." }
       ],
-      "path": "brand-anthropic"
+      "path": "brand-anthropic",
+      "preview": "brand-anthropic/preview.png"
     },
     {
       "id": "brand-stripe",
@@ -70,7 +72,8 @@
         { "name": "statNumber", "label": "统计数字", "required": false, "default": "03" },
         { "name": "statTitle", "label": "统计标题", "required": false, "default": "Coast study<br>OpenMotion Films" }
       ],
-      "path": "brand-stripe"
+      "path": "brand-stripe",
+      "preview": "brand-stripe/preview.png"
     },
     {
       "id": "card-twitter",
@@ -98,7 +101,8 @@
         { "name": "authorBio", "label": "作者简介", "required": false, "default": "@tompan · 一个把所有内部文档换成 HTML 的工程师" },
         { "name": "date", "label": "日期", "required": false, "default": "2026.05" }
       ],
-      "path": "card-twitter"
+      "path": "card-twitter",
+      "preview": "card-twitter/preview.png"
     },
     {
       "id": "card-xiaohongshu",
@@ -130,7 +134,8 @@
         { "name": "watermark", "label": "水印", "required": false, "default": "@HTMLAnything" },
         { "name": "watermarkClosing", "label": "结尾水印", "required": false, "default": "@HTMLAnything · 每周 AI workflow 实战" }
       ],
-      "path": "card-xiaohongshu"
+      "path": "card-xiaohongshu",
+      "preview": "card-xiaohongshu/preview.png"
     },
     {
       "id": "product-launch",
@@ -161,7 +166,8 @@
         { "name": "testimonial", "label": "用户证言", "required": false, "default": "\"We cut our design tooling bill by 83% and finally got IT's yes — because the files never leave our network.\"" },
         { "name": "ctaText", "label": "CTA 按钮文字", "required": false, "default": "Approve the Northwind rollout →" }
       ],
-      "path": "product-launch"
+      "path": "product-launch",
+      "preview": "product-launch/preview.png"
     },
     {
       "id": "data-report",
@@ -183,7 +189,733 @@
         { "name": "date", "label": "截止日期", "required": false, "default": "2025-05-11" },
         { "name": "summary", "label": "摘要", "required": false, "default": "本周关键指标全部向好。MAU 同比增长 184%, 付费转化与流失双双改善。" }
       ],
-      "path": "data-report"
+      "path": "data-report",
+      "preview": "data-report/preview.png"
+    },
+    {
+      "id": "brand-deepseek",
+      "name": "品牌动效卡 · DeepSeek 风",
+      "description": "深蓝冷色调品牌色板研究动效卡，源自 OpenMotion 官方 brand-studies 示例。",
+      "styleTags": ["brand", "motion-card", "palette", "cool"],
+      "source": "examples/brand-studies/deepseek",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "motion",
+        "width": 960,
+        "height": 540,
+        "fps": 24,
+        "duration": 5,
+        "protocol": "window.__timelines.main.render(t)",
+        "needsGsap": true
+      },
+      "fields": [
+        { "name": "brand", "label": "品牌名", "required": true, "default": "OpenMotion" },
+        { "name": "sceneTag", "label": "场景标签", "required": false, "default": "SCENE 05" },
+        { "name": "takeTag", "label": "镜次标签", "required": false, "default": "TAKE 02" },
+        { "name": "studioName", "label": "工作室名", "required": false, "default": "STUDIO" }
+      ],
+      "path": "brand-deepseek",
+      "preview": "brand-deepseek/preview.png"
+    },
+    {
+      "id": "brand-kimi",
+      "name": "品牌动效卡 · Kimi 唱片风",
+      "description": "黑胶唱片主题的品牌动效卡（SIDE A / Groove Study），暖色对比强，适合音乐/厂牌类落版。",
+      "styleTags": ["brand", "motion-card", "vinyl", "warm"],
+      "source": "examples/brand-studies/kimi",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "motion",
+        "width": 960,
+        "height": 540,
+        "fps": 24,
+        "duration": 5,
+        "protocol": "window.__timelines.main.render(t)",
+        "needsGsap": true
+      },
+      "fields": [
+        { "name": "brand", "label": "品牌名", "required": true, "default": "OpenMotion" },
+        { "name": "albumTitle", "label": "专辑/主题名", "required": false, "default": "GROOVE STUDY" },
+        { "name": "labelName", "label": "厂牌名", "required": false, "default": "OPENMOTION RECORDS" },
+        { "name": "sideTag", "label": "侧面标签", "required": false, "default": "SIDE A / STEREO" }
+      ],
+      "path": "brand-kimi",
+      "preview": "brand-kimi/preview.png"
+    },
+    {
+      "id": "reference-reveal",
+      "name": "素材格式揭示卡",
+      "description": "以 SVG/PNG/MP4 格式标签逐层揭示的动效转场卡，适合作为章节片头或格式说明。",
+      "styleTags": ["motion-design", "reveal", "formats", "dark"],
+      "source": "examples/reference-reveal",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "motion",
+        "width": 1280,
+        "height": 720,
+        "fps": 24,
+        "duration": 5,
+        "protocol": "window.__timelines.main.render(t)",
+        "needsGsap": true
+      },
+      "fields": [
+        { "name": "title", "label": "标题", "required": false, "default": "Product Promo" },
+        { "name": "timecode", "label": "时间码", "required": false, "default": "00:00:20" }
+      ],
+      "path": "reference-reveal",
+      "preview": "reference-reveal/preview.png"
+    },
+    {
+      "id": "wing-construction",
+      "name": "色彩构造指南 · Paperwing 风",
+      "description": "长时程（12s）插画/色彩研究编排片头，含导航、色卡与颗粒度面板，适合品牌故事开场。",
+      "styleTags": ["editorial", "motion-design", "illustration", "color-study"],
+      "source": "examples/wing-construction",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "motion",
+        "width": 1280,
+        "height": 720,
+        "fps": 24,
+        "duration": 12,
+        "protocol": "window.__timelines.main.render(t)",
+        "needsGsap": true
+      },
+      "fields": [
+        { "name": "brand", "label": "品牌名", "required": true, "default": "PAPERWING" },
+        { "name": "markWord", "label": "主视觉词", "required": false, "default": "WING" },
+        { "name": "markWord2", "label": "副视觉词", "required": false, "default": "FEST" },
+        { "name": "tagline", "label": "标语", "required": false, "default": "Contour, structure and flight" }
+      ],
+      "path": "wing-construction",
+      "preview": "wing-construction/preview.png"
+    },
+    {
+      "id": "card-magazine-poster",
+      "name": "杂志封面金句海报",
+      "description": "杂志封面式金句海报卡（衬线排版 + 纸质配色），适合观点类内容分享。",
+      "styleTags": ["social-card", "magazine", "editorial", "serif"],
+      "source": "library/design/templates/magazine-poster",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1200,
+        "height": 1500,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-magazine-poster",
+      "preview": "card-magazine-poster/preview.png"
+    },
+    {
+      "id": "card-reddit",
+      "name": "Reddit 讨论分享卡",
+      "description": "Reddit 帖子风格分享卡，含版块、票数与评论数信息位。",
+      "styleTags": ["social-card", "reddit", "community", "dark"],
+      "source": "library/design/templates/social-reddit-card",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1200,
+        "height": 900,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-reddit",
+      "preview": "card-reddit/preview.png"
+    },
+    {
+      "id": "card-spotify",
+      "name": "Spotify 播放卡",
+      "description": "音乐播放器风格分享卡（封面 + 进度条 + 曲目信息），适合歌单/播客推荐。",
+      "styleTags": ["social-card", "music", "player", "green"],
+      "source": "library/design/templates/social-spotify-card",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1200,
+        "height": 900,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-spotify",
+      "preview": "card-spotify/preview.png"
+    },
+    {
+      "id": "card-x-post",
+      "name": "X 帖子卡片",
+      "description": "X(Twitter) 单帖风格卡片，含头像、正文与互动数据位。",
+      "styleTags": ["social-card", "x", "post", "minimal"],
+      "source": "library/design/templates/social-x-post-card",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1200,
+        "height": 900,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-x-post",
+      "preview": "card-x-post/preview.png"
+    },
+    {
+      "id": "dashboard-live",
+      "name": "实时数据看板",
+      "description": "实时指标看板模板，含 KPI 卡与图表区，适合运营/监控叙事。",
+      "styleTags": ["dashboard", "data", "monitor", "dark"],
+      "source": "library/design/templates/live-dashboard",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 900,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["tailwindcss"]
+      },
+      "fields": [],
+      "path": "dashboard-live",
+      "preview": "dashboard-live/preview.png"
+    },
+    {
+      "id": "deck-ib-pitch",
+      "name": "投资路演 Deck",
+      "description": "投行风格路演 Deck 首页，含估值/里程碑信息位，适合融资叙事。",
+      "styleTags": ["deck", "pitch", "finance", "bold"],
+      "source": "library/design/templates/ib-pitch-book",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1920,
+        "height": 1080,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "deck-ib-pitch",
+      "preview": "deck-ib-pitch/preview.png"
+    },
+    {
+      "id": "deck-swiss",
+      "name": "瑞士国际主义 Deck",
+      "description": "瑞士国际主义网格排版 Deck，强对比色块与栅格，适合设计/品牌提案。",
+      "styleTags": ["deck", "swiss", "grid", "typography"],
+      "source": "library/design/templates/deck-swiss-international",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1920,
+        "height": 1080,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "deck-swiss",
+      "preview": "deck-swiss/preview.png"
+    },
+    {
+      "id": "deck-guizang",
+      "name": "归藏编辑式 Deck",
+      "description": "中文编辑风格幻灯片模板，适合长文观点与知识分享。",
+      "styleTags": ["deck", "editorial", "chinese", "minimal"],
+      "source": "library/design/templates/deck-guizang-editorial",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1920,
+        "height": 1080,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "deck-guizang",
+      "preview": "deck-guizang/preview.png"
+    },
+    {
+      "id": "poster-velar",
+      "name": "奢华地产落地页",
+      "description": "高端地产风格落地页首屏（暗金配色 + 衬线标题），适合品牌质感展示。",
+      "styleTags": ["landing", "luxury", "real-estate", "serif"],
+      "source": "library/design/templates/velar-luxury-real-estate",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "poster-velar",
+      "preview": "poster-velar/preview.png"
+    },
+    {
+      "id": "poster-ve-midnight",
+      "name": "午夜编辑式海报",
+      "description": "午夜蓝黑编辑式排版海报，大字号层级强，适合主题宣言类片头。",
+      "styleTags": ["poster", "editorial", "dark", "typography"],
+      "source": "library/design/templates/ve-midnight-editorial",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "poster-ve-midnight",
+      "preview": "poster-ve-midnight/preview.png"
+    },
+    {
+      "id": "card-blog",
+      "name": "博客文章头图卡",
+      "description": "博客/文章首屏卡片，含标题、作者与阅读时长信息位。",
+      "styleTags": ["blog", "article", "clean", "reading"],
+      "source": "library/design/templates/blog-post",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1400,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-blog",
+      "preview": "card-blog/preview.png"
+    },
+    {
+      "id": "card-invoice",
+      "name": "账单/收据卡",
+      "description": "结构化账单文档卡，适合费用说明与业务叙事场景。",
+      "styleTags": ["document", "invoice", "business", "clean"],
+      "source": "library/design/templates/invoice",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1200,
+        "height": 1500,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-invoice",
+      "preview": "card-invoice/preview.png"
+    },
+    {
+      "id": "card-pricing",
+      "name": "定价方案页",
+      "description": "SaaS 定价三栏方案页，含套餐对比与 CTA，适合产品发布叙事。",
+      "styleTags": ["pricing", "saas", "landing", "comparison"],
+      "source": "library/design/templates/pricing-page",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["tailwindcss"]
+      },
+      "fields": [],
+      "path": "card-pricing",
+      "preview": "card-pricing/preview.png"
+    },
+    {
+      "id": "card-saas-landing",
+      "name": "SaaS 产品落地页",
+      "description": "现代 SaaS 落地页首屏（标题 + 副文案 + 产品截图位），适合产品介绍片头。",
+      "styleTags": ["landing", "saas", "product", "modern"],
+      "source": "library/design/templates/saas-landing",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["tailwindcss"]
+      },
+      "fields": [],
+      "path": "card-saas-landing",
+      "preview": "card-saas-landing/preview.png"
+    },
+    {
+      "id": "card-weekly-update",
+      "name": "产品周报卡",
+      "description": "产品周报/更新日志风格卡，分区块列出改动与指标，适合团队同步叙事。",
+      "styleTags": ["update", "report", "changelog", "clean"],
+      "source": "library/design/templates/weekly-update",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1400,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-weekly-update",
+      "preview": "card-weekly-update/preview.png"
+    },
+    {
+      "id": "card-team-okrs",
+      "name": "团队 OKR 看板卡",
+      "description": "OKR 目标与关键结果看板卡，适合季度规划与复盘叙事。",
+      "styleTags": ["okr", "planning", "business", "grid"],
+      "source": "library/design/templates/team-okrs",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-team-okrs",
+      "preview": "card-team-okrs/preview.png"
+    },
+    {
+      "id": "card-finance-report",
+      "name": "财务报告卡",
+      "description": "财务季报风格数据卡，含收支指标与图表位，适合经营叙事。",
+      "styleTags": ["finance", "report", "charts", "corporate"],
+      "source": "library/design/templates/finance-report",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-finance-report",
+      "preview": "card-finance-report/preview.png"
+    },
+    {
+      "id": "card-eng-runbook",
+      "name": "工程 Runbook 卡",
+      "description": "工程运维手册风格文档卡（步骤 + 命令块），适合技术分享叙事。",
+      "styleTags": ["engineering", "runbook", "docs", "dark"],
+      "source": "library/design/templates/eng-runbook",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1400,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-eng-runbook",
+      "preview": "card-eng-runbook/preview.png"
+    },
+    {
+      "id": "card-pm-spec",
+      "name": "产品需求文档卡",
+      "description": "PRD 需求文档风格卡，含目标/范围/指标区块，适合产品评审叙事。",
+      "styleTags": ["spec", "product", "docs", "structured"],
+      "source": "library/design/templates/pm-spec",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1400,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-pm-spec",
+      "preview": "card-pm-spec/preview.png"
+    },
+    {
+      "id": "card-hr-onboarding",
+      "name": "入职引导卡",
+      "description": "新员工入职清单风格卡，分阶段列出事项，适合团队介绍叙事。",
+      "styleTags": ["onboarding", "hr", "checklist", "friendly"],
+      "source": "library/design/templates/hr-onboarding",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1400,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-hr-onboarding",
+      "preview": "card-hr-onboarding/preview.png"
+    },
+    {
+      "id": "card-html-ppt-pitch",
+      "name": "融资路演 Deck",
+      "description": "创业融资路演 Deck 首屏（问题/方案/牵引力分栏），适合商业叙事片头。",
+      "styleTags": ["deck", "pitch", "startup", "bold"],
+      "source": "library/design/templates/html-ppt-pitch-deck",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1920,
+        "height": 1080,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-html-ppt-pitch",
+      "preview": "card-html-ppt-pitch/preview.png"
+    },
+    {
+      "id": "card-html-ppt-weekly",
+      "name": "HTML 周报 Deck",
+      "description": "HTML 周报幻灯片模板，指标 + 要点混排，适合周期性汇报叙事。",
+      "styleTags": ["deck", "weekly", "report", "clean"],
+      "source": "library/design/templates/html-ppt-weekly-report",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1920,
+        "height": 1080,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-html-ppt-weekly",
+      "preview": "card-html-ppt-weekly/preview.png"
+    },
+    {
+      "id": "card-poster-hero",
+      "name": "主视觉海报卡",
+      "description": "大字主视觉海报（hero 排版），适合活动/发布类强冲击片头。",
+      "styleTags": ["poster", "hero", "bold", "typography"],
+      "source": "library/design/templates/poster-hero",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1200,
+        "height": 1500,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-poster-hero",
+      "preview": "card-poster-hero/preview.png"
+    },
+    {
+      "id": "card-resume-modern",
+      "name": "现代简历卡",
+      "description": "现代简历/个人介绍版式，适合人物介绍与团队展示叙事。",
+      "styleTags": ["resume", "profile", "clean", "document"],
+      "source": "library/design/templates/resume-modern",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1200,
+        "height": 1600,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-resume-modern",
+      "preview": "card-resume-modern/preview.png"
+    },
+    {
+      "id": "card-waitlist",
+      "name": "候补名单落地页",
+      "description": "产品预发布候补名单页版式（邮箱收集 + 社会证明），适合上线预热叙事。",
+      "styleTags": ["landing", "waitlist", "launch", "minimal"],
+      "source": "library/design/templates/waitlist-page",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["tailwindcss"]
+      },
+      "fields": [],
+      "path": "card-waitlist",
+      "preview": "card-waitlist/preview.png"
+    },
+    {
+      "id": "card-docs-page",
+      "name": "文档站首屏卡",
+      "description": "开发者文档站版式（侧栏 + 正文 + 代码块），适合技术教程叙事。",
+      "styleTags": ["docs", "developer", "clean", "sidebar"],
+      "source": "library/design/templates/docs-page",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-docs-page",
+      "preview": "card-docs-page/preview.png"
+    },
+    {
+      "id": "card-github-dashboard",
+      "name": "GitHub 项目看板",
+      "description": "GitHub 仓库数据看板版式（star/issue/PR 指标 + 活动流），适合开源叙事。",
+      "styleTags": ["github", "dashboard", "dev", "dark"],
+      "source": "library/design/templates/github-dashboard",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-github-dashboard",
+      "preview": "card-github-dashboard/preview.png"
+    },
+    {
+      "id": "card-email-marketing",
+      "name": "营销邮件卡",
+      "description": "营销邮件版式（主视觉 + 卖点 + CTA），适合活动推广叙事。",
+      "styleTags": ["email", "marketing", "campaign", "bold"],
+      "source": "library/design/templates/email-marketing",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1200,
+        "height": 1400,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-email-marketing",
+      "preview": "card-email-marketing/preview.png"
+    },
+    {
+      "id": "card-digital-eguide",
+      "name": "电子指南封面卡",
+      "description": "电子指南/白皮书封面版式，适合知识产品发布叙事。",
+      "styleTags": ["eguide", "content", "editorial", "cover"],
+      "source": "library/design/templates/digital-eguide",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1200,
+        "height": 1600,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-digital-eguide",
+      "preview": "card-digital-eguide/preview.png"
+    },
+    {
+      "id": "card-meeting-notes",
+      "name": "会议纪要卡",
+      "description": "会议纪要版式（议题/决议/待办），适合项目复盘叙事。",
+      "styleTags": ["notes", "meeting", "document", "clean"],
+      "source": "library/design/templates/meeting-notes",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1400,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-meeting-notes",
+      "preview": "card-meeting-notes/preview.png"
+    },
+    {
+      "id": "card-kanban",
+      "name": "看板进度卡",
+      "description": "看板列式进度版式，适合研发流程与项目状态叙事。",
+      "styleTags": ["kanban", "agile", "planning", "grid"],
+      "source": "library/design/templates/kanban-board",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1600,
+        "height": 1000,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-kanban",
+      "preview": "card-kanban/preview.png"
+    },
+    {
+      "id": "card-kami-deck",
+      "name": "纸感极简 Deck",
+      "description": "日式纸感极简幻灯片版式，留白充足，适合观点与美学叙事。",
+      "styleTags": ["deck", "minimal", "paper", "japanese"],
+      "source": "library/design/templates/kami-deck",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1920,
+        "height": 1080,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-kami-deck",
+      "preview": "card-kami-deck/preview.png"
+    },
+    {
+      "id": "card-frontend-slides",
+      "name": "前端分享 Deck",
+      "description": "前端技术分享 Deck 版式（代码 + 要点），适合技术布道叙事。",
+      "styleTags": ["deck", "frontend", "tech", "dark"],
+      "source": "library/design/templates/frontend-slides",
+      "origin": "nexu-io/openmotion (github, local clone)",
+      "render": {
+        "type": "static",
+        "width": 1920,
+        "height": 1080,
+        "protocol": "screenshot",
+        "needsGsap": false,
+        "cdnDeps": ["google-fonts"]
+      },
+      "fields": [],
+      "path": "card-frontend-slides",
+      "preview": "card-frontend-slides/preview.png"
     }
   ]
 }

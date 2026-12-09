@@ -25,6 +25,11 @@ export default defineConfig({
         target: 'http://localhost:8081',
         changeOrigin: true,
       },
+      // 模板 still 预览图（后端 WebConfig 映射 /templates/openmotion/**）
+      '/templates': {
+        target: 'http://localhost:8081',
+        changeOrigin: true,
+      },
       '/picgo': {
         target: 'http://127.0.0.1:36677',
         changeOrigin: true,
