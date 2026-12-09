@@ -214,6 +214,14 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
   const [aiModel, setAiModel] = useState('doubao')
   const [storyboardData, setStoryboardData] = useState(null)
   const [videoClips, setVideoClips] = useState({})  // { [shotId]: { url, duration, prompt, status } }
+  // 提示词润化（方向2）：每镜独立的面板状态
+  const [polishOpen, setPolishOpen] = useState({})     // { [shotId]: bool }
+  const [polishIdea, setPolishIdea] = useState({})     // { [shotId]: 输入想法 }
+  const [polishStyle, setPolishStyle] = useState({})   // { [shotId]: 风格 id }
+  const [polishResult, setPolishResult] = useState({}) // { [shotId]: { polished, original } }
+  const [polishing, setPolishing] = useState({})       // { [shotId]: bool }
+  const [promptOverrides, setPromptOverrides] = useState({}) // { [shotId]: 确认使用的润化提示词 }
+  const [styleOptions, setStyleOptions] = useState([]) // 风格库
   const [loading, setLoading] = useState({})  // { [shotId]: true/false }
   const [globalLoading, setGlobalLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -265,6 +273,38 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
     }
   }
 
+  // 风格库加载
+  useEffect(() => {
+    axios.get('/api/ai/video/prompt/styles')
+      .then((res) => setStyleOptions(res.data?.styles || []))
+      .catch(() => setStyleOptions([]))
+  }, [])
+
+  // 润化提示词：粗想法（默认用当前镜头自动拼的提示词）+ 风格 → 规范视频提示词
+  const polishPrompt = async (shot) => {
+    const shotId = shot.id
+    const idea = (polishIdea[shotId] ?? '').trim() || buildVideoPrompt(shot)
+    setPolishing((s) => ({ ...s, [shotId]: true }))
+    try {
+      const res = await axios.post('/api/ai/video/prompt/polish', {
+        idea,
+        styleId: polishStyle[shotId] || '',
+      }, { timeout: 300000 })
+      setPolishResult((s) => ({
+        ...s,
+        [shotId]: { polished: res.data?.polished || '', original: res.data?.original || idea },
+      }))
+    } catch (e) {
+      alert('润化失败：' + (e.response?.data?.error || e.message))
+    } finally {
+      setPolishing((s) => ({ ...s, [shotId]: false }))
+    }
+  }
+
+  const updatePolished = (shotId, text) => {
+    setPolishResult((s) => ({ ...s, [shotId]: { ...(s[shotId] || {}), polished: text } }))
+  }
+
   // 单个分镜生成视频
   const generateClip = async (shot) => {
     const shotId = shot.id
@@ -275,7 +315,7 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
     setLoading((s) => ({ ...s, [shotId]: true }))
     setError(null)
     try {
-      const prompt = buildVideoPrompt(shot)
+      const prompt = promptOverrides[shotId] || buildVideoPrompt(shot)
       const numFrames = pickNumFrames(shot.duration)
       // 首帧图片 URL：用于首尾帧引导，确保视频与关键帧视觉一致
       const firstFrameUrl = shot.frames?.start?.url || ''
@@ -600,6 +640,17 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
                       </button>
                     )}
                     <button
+                      onClick={() => setPolishOpen((s) => ({ ...s, [shotId]: !s[shotId] }))}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition-colors ${
+                        promptOverrides[shotId]
+                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                          : 'bg-bg-elevated text-text-secondary hover:text-text-primary border-border-default'
+                      }`}
+                      title="润化提示词（可编辑后再生成）"
+                    >
+                      <Wand2 className="w-3 h-3" />{promptOverrides[shotId] ? '润化✓' : '润化'}
+                    </button>
+                    <button
                       onClick={() => generateClip(shot)}
                       disabled={isGen || !ready}
                       className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 bg-primary text-text-inverse hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -613,6 +664,87 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
                     </button>
                   </div>
                 </div>
+
+                {/* 提示词润化面板（方向2） */}
+                {polishOpen[shotId] && (
+                  <div className="mb-4 p-4 rounded-lg bg-bg-elevated border border-border-default space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-text-primary flex items-center gap-1.5">
+                        <Wand2 className="w-4 h-4 text-primary" /> 润化提示词
+                      </span>
+                      {promptOverrides[shotId] && (
+                        <span className="text-[11px] text-emerald-400 flex items-center gap-1">
+                          <Check className="w-3 h-3" /> 已使用润化提示词生成
+                          <button onClick={() => setPromptOverrides((s) => { const n = { ...s }; delete n[shotId]; return n })}
+                            className="text-text-muted hover:text-text-primary underline ml-1">还原</button>
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                      <textarea
+                        rows={2}
+                        value={polishIdea[shotId] ?? ''}
+                        onChange={(e) => setPolishIdea((s) => ({ ...s, [shotId]: e.target.value }))}
+                        placeholder="粗糙想法（留空 = 用当前镜头自动拼的提示词）"
+                        className="md:col-span-2 px-2 py-1.5 rounded-md bg-bg-surface border border-border-default text-sm text-text-primary"
+                      />
+                      <div className="flex flex-col gap-2">
+                        <select
+                          value={polishStyle[shotId] || ''}
+                          onChange={(e) => setPolishStyle((s) => ({ ...s, [shotId]: e.target.value }))}
+                          className="px-2 py-1.5 rounded-md bg-bg-surface border border-border-default text-sm text-text-primary"
+                        >
+                          <option value="">默认风格（写实电影感）</option>
+                          {styleOptions.map((st) => (
+                            <option key={st.id} value={st.id}>{st.label}</option>
+                          ))}
+                        </select>
+                        <button
+                          onClick={() => polishPrompt(shot)}
+                          disabled={!!polishing[shotId]}
+                          className="px-3 py-1.5 rounded-md text-xs bg-primary text-white hover:opacity-90 flex items-center justify-center gap-1 disabled:opacity-50"
+                        >
+                          {polishing[shotId] ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                          {polishing[shotId] ? '润化中…（约 1 分钟）' : '润化'}
+                        </button>
+                      </div>
+                    </div>
+                    {polishResult[shotId] && (
+                      <div className="space-y-2">
+                        <label className="block text-xs text-text-secondary">
+                          润化结果（可编辑）
+                          <textarea
+                            rows={7}
+                            value={polishResult[shotId].polished}
+                            onChange={(e) => updatePolished(shotId, e.target.value)}
+                            className="mt-1 w-full px-2 py-1.5 rounded-md bg-bg-surface border border-border-default text-xs text-text-primary font-mono"
+                          />
+                        </label>
+                        <details className="text-xs text-text-muted">
+                          <summary className="cursor-pointer hover:text-text-primary">原文对照</summary>
+                          <pre className="mt-1 p-2 rounded bg-bg-page whitespace-pre-wrap break-all">{polishResult[shotId].original}</pre>
+                        </details>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              setPromptOverrides((s) => ({ ...s, [shotId]: polishResult[shotId].polished }))
+                              setPolishOpen((s) => ({ ...s, [shotId]: false }))
+                            }}
+                            className="px-3 py-1.5 rounded-md text-xs bg-emerald-600 text-white hover:opacity-90 flex items-center gap-1"
+                          >
+                            <Check className="w-3.5 h-3.5" /> 确认使用此提示词
+                          </button>
+                          <button
+                            onClick={() => updatePolished(shotId, polishResult[shotId].original)}
+                            className="px-3 py-1.5 rounded-md text-xs bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default"
+                          >
+                            还原为原文
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* 关键帧预览（动态 N 张） */}
                 <div className={`grid ${gridCols} gap-3 mb-4`}>

@@ -24,6 +24,7 @@ import reactor.core.scheduler.Schedulers;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -869,6 +870,79 @@ public class AiController {
                 "status", "running",
                 "pollUrl", "/api/task/" + taskId
         )));
+    }
+
+    // ============ 视频提示词润化 + 风格 token 库 ============
+
+    private JsonNode loadStyleTokens() {
+        try (java.io.InputStream is = getClass().getResourceAsStream("/style_tokens.json")) {
+            if (is == null) return objectMapper.createArrayNode();
+            JsonNode root = objectMapper.readTree(is);
+            return root.path("styles");
+        } catch (Exception e) {
+            log.warn("[promptPolish] style_tokens.json 读取失败: {}", e.getMessage());
+            return objectMapper.createArrayNode();
+        }
+    }
+
+    /** 风格库列表（前端下拉用） */
+    @GetMapping("/video/prompt/styles")
+    public Mono<ResponseEntity<Map<String, Object>>> listVideoStyles() {
+        return Mono.fromCallable(() -> {
+            JsonNode styles = loadStyleTokens();
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (JsonNode s : styles) {
+                Map<String, Object> m = new HashMap<>();
+                m.put("id", s.path("id").asText());
+                m.put("label", s.path("label").asText());
+                m.put("styleToken", s.path("styleToken").asText());
+                List<String> scenes = new ArrayList<>();
+                for (JsonNode sc : s.path("scenes")) scenes.add(sc.asText());
+                m.put("scenes", scenes);
+                out.add(m);
+            }
+            return ResponseEntity.ok(Map.<String, Object>of("styles", out));
+        }).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /**
+     * 视频提示词润化：粗想法 + 可选风格 → 规范视频提示词（A-G 自查模板 + magpie 文本模型）。
+     * 入参：{idea, styleId?, model?}；出参：{polished, style, original}
+     */
+    @PostMapping("/video/prompt/polish")
+    public Mono<ResponseEntity<Map<String, Object>>> polishVideoPrompt(@RequestBody Map<String, Object> request) {
+        String idea = request.get("idea") != null ? String.valueOf(request.get("idea")).trim() : "";
+        String styleId = request.get("styleId") != null ? String.valueOf(request.get("styleId")).trim() : "";
+        String model = request.get("model") != null ? String.valueOf(request.get("model")) : "magpie:subq/subq-savant-1.4";
+        if (idea.isEmpty()) {
+            return Mono.just(ResponseEntity.badRequest().body(Map.of("error", "idea 不能为空")));
+        }
+        String styleLabel = "写实电影感（默认）";
+        String styleToken = "写实电影质感，Arri Alexa 摄影，电影级体积光，浅景深";
+        for (JsonNode s : loadStyleTokens()) {
+            if (s.path("id").asText().equals(styleId)) {
+                styleLabel = s.path("label").asText();
+                styleToken = s.path("styleToken").asText();
+                break;
+            }
+        }
+        String prompt = promptTemplateService.render("video_prompt_polish", Map.of(
+                "idea", idea,
+                "style", styleLabel + "：" + styleToken));
+        final String finalStyleLabel = styleLabel;
+        return routeChat(prompt, model)
+                .map(raw -> {
+                    String polished = raw == null ? "" : raw.trim();
+                    // 剥掉可能包裹的 markdown 代码块
+                    polished = polished.replaceAll("(?s)^```[a-zA-Z]*\\s*", "").replaceAll("(?s)\\s*```$", "").trim();
+                    Map<String, Object> resp = new LinkedHashMap<>();
+                    resp.put("polished", polished);
+                    resp.put("style", finalStyleLabel);
+                    resp.put("original", idea);
+                    return ResponseEntity.ok(resp);
+                })
+                .onErrorResume(err -> Mono.just(ResponseEntity.internalServerError().body(
+                        Map.of("error", "润化失败: " + (err.getMessage() == null ? err.toString() : err.getMessage())))));
     }
 
     /**
