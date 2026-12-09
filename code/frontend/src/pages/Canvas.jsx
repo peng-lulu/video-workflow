@@ -1,0 +1,393 @@
+import { useState, useEffect, useMemo } from 'react'
+import axios from 'axios'
+import {
+  Film, Clock, Save, Trash2, Copy, RefreshCw, ChevronUp, ChevronDown,
+  Play, LayoutGrid, AlertTriangle, Loader2, Wand2,
+} from 'lucide-react'
+
+const MODE_META = {
+  firstlast: { label: '首尾帧', cls: 'bg-primary-muted text-primary' },
+  omniref: { label: '全能参考', cls: 'bg-bg-elevated text-text-secondary' },
+}
+const STATUS_META = {
+  draft: { label: '草稿', cls: 'text-text-muted' },
+  framed: { label: '帧图就绪', cls: 'text-primary' },
+  generating: { label: '生成中', cls: 'text-amber-400' },
+  done: { label: '已完成', cls: 'text-emerald-400' },
+  failed: { label: '失败', cls: 'text-red-400' },
+}
+
+const EMPTY_CANVAS = JSON.stringify({ version: 1, clips: [], timeline: { totalDuration: 0 } })
+
+export default function Canvas({ currentProject, onNavigate, onSave }) {
+  const [canvas, setCanvas] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const [expanded, setExpanded] = useState({})   // clipId -> bool
+  const [genLoading, setGenLoading] = useState({}) // clipId -> bool
+
+  const projectId = currentProject?.id
+
+  useEffect(() => {
+    if (projectId) loadCanvas()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId])
+
+  const loadCanvas = async () => {
+    setLoading(true); setError(null); setNotice(null)
+    try {
+      const res = await axios.get(`/api/projects/${projectId}/canvas`)
+      const raw = res.data?.canvasData
+      setCanvas(raw ? JSON.parse(raw) : JSON.parse(EMPTY_CANVAS))
+    } catch (e) {
+      setError('读取画布失败：' + (e.response?.data?.error || e.message))
+      setCanvas(JSON.parse(EMPTY_CANVAS))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const initFromStoryboard = async () => {
+    setLoading(true); setError(null); setNotice(null)
+    try {
+      const res = await axios.post(`/api/projects/${projectId}/canvas/init`)
+      setCanvas(JSON.parse(res.data.canvasData))
+      setNotice(res.data.initialized
+        ? `已从分镜生成画布：${res.data.clipCount} 镜 / ${res.data.mappedFrames} 帧 / 总时长 ${res.data.totalDuration}s`
+        : '画布已存在，未覆盖（幂等）')
+    } catch (e) {
+      setError('生成画布失败：' + (e.response?.data?.error || e.message))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const clips = canvas?.clips || []
+  const totalDuration = useMemo(
+    () => clips.reduce((s, c) => s + (Number(c.duration) || 0), 0),
+    [clips]
+  )
+
+  const saveCanvas = async () => {
+    if (!canvas) return
+    setSaving(true); setError(null); setNotice(null)
+    try {
+      const payload = {
+        ...canvas,
+        clips: clips.map((c, i) => ({ ...c, order: i + 1 })),
+        timeline: { ...(canvas.timeline || {}), totalDuration },
+      }
+      await axios.put(`/api/projects/${projectId}`, {
+        canvasData: JSON.stringify(payload),
+      }, { timeout: 30000 })
+      setCanvas(payload)
+      setNotice('已保存')
+    } catch (e) {
+      setError('保存失败：' + (e.response?.data?.error || e.message))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const patchClip = (index, patch) => {
+    setCanvas((prev) => {
+      const next = { ...prev, clips: [...prev.clips] }
+      next.clips[index] = { ...next.clips[index], ...patch }
+      return next
+    })
+  }
+
+  const moveClip = (index, dir) => {
+    const j = index + dir
+    if (j < 0 || j >= clips.length) return
+    setCanvas((prev) => {
+      const next = { ...prev, clips: [...prev.clips] }
+      const tmp = next.clips[index]
+      next.clips[index] = next.clips[j]
+      next.clips[j] = tmp
+      return next
+    })
+  }
+
+  const deleteClip = (index) => {
+    if (!window.confirm('删除这个镜头卡？')) return
+    setCanvas((prev) => ({ ...prev, clips: prev.clips.filter((_, i) => i !== index) }))
+  }
+
+  const duplicateClip = (index) => {
+    setCanvas((prev) => {
+      const next = { ...prev, clips: [...prev.clips] }
+      const src = next.clips[index]
+      next.clips.splice(index + 1, 0, {
+        ...JSON.parse(JSON.stringify(src)),
+        id: src.id + '_copy',
+        status: 'draft',
+        videoUrl: null,
+      })
+      return next
+    })
+  }
+
+  // 单镜重生成视频（占位实现：调现有视频接口，先确认防误触）
+  const regenerateVideo = async (clip, index) => {
+    if (!window.confirm(`重生成镜头 ${clip.id} 的视频？（消耗一次视频额度）`)) return
+    setGenLoading((s) => ({ ...s, [clip.id]: true }))
+    patchClip(index, { status: 'generating' })
+    try {
+      const numFrames = Math.max(97, Math.round((Number(clip.duration) || 5) * 24))
+      const res = await axios.post('/api/ai/video/generate', {
+        prompt: clip.prompt || '',
+        numFrames,
+        frameRate: 24,
+        firstFrameUrl: clip.startFrameUrl || '',
+        model: clip.model || 'doubao',
+      }, { timeout: 600000 })
+      patchClip(index, { status: 'done', videoUrl: res.data?.url || null })
+      setNotice(`镜头 ${clip.id} 视频已生成：${res.data?.url || ''}`)
+    } catch (e) {
+      patchClip(index, { status: 'failed' })
+      setError(`镜头 ${clip.id} 视频生成失败：` + (e.response?.data?.error || e.message))
+    } finally {
+      setGenLoading((s) => ({ ...s, [clip.id]: false }))
+    }
+  }
+
+  if (!projectId) {
+    return (
+      <div className="min-h-screen pt-16 bg-bg-page">
+        <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
+          <div className="p-4 rounded-lg bg-bg-surface border border-border-default text-sm text-text-secondary flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4" /> 请先在工作台选择一个项目
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen pt-16 bg-bg-page">
+      <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
+        {/* 头部 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <div>
+            <h1 className="text-xl font-semibold text-text-primary flex items-center gap-2">
+              <LayoutGrid className="w-5 h-5 text-primary" /> 画布 · 导演视图
+            </h1>
+            <p className="text-sm text-text-secondary mt-1">
+              {currentProject?.name || '项目'} · {clips.length} 镜 · 总时长 {totalDuration}s
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={loadCanvas} disabled={loading}
+              className="px-3 py-2 rounded-md text-sm bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default flex items-center gap-1.5">
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> 刷新
+            </button>
+            <button onClick={initFromStoryboard} disabled={loading}
+              className="px-3 py-2 rounded-md text-sm bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default flex items-center gap-1.5">
+              <Wand2 className="w-4 h-4" /> 从分镜生成
+            </button>
+            <button onClick={saveCanvas} disabled={saving || !canvas}
+              className="px-3 py-2 rounded-md text-sm bg-primary text-white hover:opacity-90 flex items-center gap-1.5">
+              <Save className="w-4 h-4" /> {saving ? '保存中…' : '保存'}
+            </button>
+          </div>
+        </div>
+
+        {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-400 mb-4">{error}</div>}
+        {notice && <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-400 mb-4">{notice}</div>}
+
+        {loading && !canvas ? (
+          <div className="flex items-center gap-2 text-text-secondary py-16 justify-center">
+            <Loader2 className="w-4 h-4 animate-spin" /> 加载画布…
+          </div>
+        ) : clips.length === 0 ? (
+          <div className="p-8 rounded-lg bg-bg-surface border border-border-default text-center">
+            <Film className="w-8 h-8 text-text-muted mx-auto mb-3" />
+            <p className="text-sm text-text-secondary mb-4">画布还是空的。先从分镜数据一键生成初始画布。</p>
+            <button onClick={initFromStoryboard} disabled={loading}
+              className="px-4 py-2 rounded-md text-sm bg-primary text-white hover:opacity-90 inline-flex items-center gap-1.5">
+              <Wand2 className="w-4 h-4" /> 从分镜生成画布
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* 镜头卡片流 */}
+            <div className="space-y-3 mb-8">
+              {clips.map((clip, i) => (
+                <ClipCard key={clip.id + '_' + i} clip={clip} index={i} total={clips.length}
+                  expanded={!!expanded[clip.id]} genLoading={!!genLoading[clip.id]}
+                  onToggle={() => setExpanded((s) => ({ ...s, [clip.id]: !s[clip.id] }))}
+                  onPatch={(patch) => patchClip(i, patch)}
+                  onMove={(d) => moveClip(i, d)}
+                  onDelete={() => deleteClip(i)}
+                  onDuplicate={() => duplicateClip(i)}
+                  onRegenerate={() => regenerateVideo(clip, i)} />
+              ))}
+            </div>
+
+            {/* 时间轴 */}
+            <div className="rounded-lg bg-bg-surface border border-border-default p-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-sm font-medium text-text-primary flex items-center gap-1.5">
+                  <Clock className="w-4 h-4" /> 时间轴（成片顺序）
+                </span>
+                <span className="text-xs text-text-secondary">合计 {totalDuration}s</span>
+              </div>
+              <div className="flex h-10 rounded-md overflow-hidden border border-border-default">
+                {clips.map((clip, i) => {
+                  const w = totalDuration > 0 ? ((Number(clip.duration) || 0) / totalDuration) * 100 : 0
+                  return (
+                    <div key={clip.id + '_tl' + i} title={`${clip.id} · ${clip.duration}s`}
+                      className="h-full flex items-center justify-center text-[9px] text-white overflow-hidden whitespace-nowrap cursor-default"
+                      style={{
+                        width: `${w}%`, minWidth: '18px',
+                        background: i % 2 ? '#6366f1' : '#818cf8',
+                        opacity: 0.55 + 0.45 * ((i % 3) / 2),
+                      }}>
+                      {w > 5 ? clip.id.replace('S01_', '') : ''}
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="flex justify-between text-[10px] text-text-muted mt-1">
+                <span>0s</span><span>{totalDuration}s</span>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ClipCard({ clip, index, total, expanded, genLoading, onToggle, onPatch, onMove, onDelete, onDuplicate, onRegenerate }) {
+  const mode = MODE_META[clip.mode] || MODE_META.omniref
+  const status = STATUS_META[clip.status] || STATUS_META.draft
+  return (
+    <div className="rounded-lg bg-bg-surface border border-border-default overflow-hidden">
+      <div className="flex items-stretch">
+        {/* 帧图缩略 */}
+        <div className="flex shrink-0">
+          <div className="w-28 h-20 bg-bg-elevated relative">
+            {clip.startFrameUrl
+              ? <img src={clip.startFrameUrl} alt="start" className="w-full h-full object-cover" loading="lazy" />
+              : <div className="w-full h-full flex items-center justify-center text-[10px] text-text-muted">无首帧</div>}
+            <span className="absolute bottom-0.5 left-0.5 px-1 rounded bg-black/60 text-[9px] text-white">首</span>
+          </div>
+          <div className="w-28 h-20 bg-bg-elevated relative border-l border-border-default">
+            {clip.endFrameUrl
+              ? <img src={clip.endFrameUrl} alt="end" className="w-full h-full object-cover" loading="lazy" />
+              : <div className="w-full h-full flex items-center justify-center text-[10px] text-text-muted">无尾帧</div>}
+            <span className="absolute bottom-0.5 left-0.5 px-1 rounded bg-black/60 text-[9px] text-white">尾</span>
+          </div>
+        </div>
+
+        {/* 信息区 */}
+        <div className="flex-1 min-w-0 p-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-mono text-xs text-text-muted">#{index + 1}</span>
+            <span className="font-semibold text-sm text-text-primary">{clip.id}</span>
+            <span className="text-xs text-text-muted">{clip.name}</span>
+            <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${mode.cls}`}>{mode.label}</span>
+            <span className={`text-[10px] ${status.cls}`}>{status.label}</span>
+            {clip.videoUrl && (
+              <a href={clip.videoUrl} target="_blank" rel="noreferrer"
+                className="text-[10px] text-emerald-400 flex items-center gap-0.5">
+                <Play className="w-3 h-3" />视频就绪
+              </a>
+            )}
+          </div>
+          <p className={`text-xs text-text-secondary mt-1 ${expanded ? '' : 'truncate'}`}>
+            {clip.prompt || '（无提示词）'}
+          </p>
+          <div className="flex items-center gap-3 mt-1.5 text-[11px] text-text-muted">
+            <span className="flex items-center gap-0.5"><Clock className="w-3 h-3" />{clip.duration}s</span>
+            <span>转场 {clip.transitionMs}ms</span>
+            <span>{clip.frameRefs?.length || 0} 帧引用</span>
+            <span>model: {clip.model || 'doubao'}</span>
+          </div>
+        </div>
+
+        {/* 操作区 */}
+        <div className="flex flex-col justify-center gap-1 px-2 border-l border-border-default">
+          <button onClick={() => onMove(-1)} disabled={index === 0} title="上移"
+            className="p-1 rounded text-text-secondary hover:text-text-primary disabled:opacity-30">
+            <ChevronUp className="w-4 h-4" />
+          </button>
+          <button onClick={() => onMove(1)} disabled={index === total - 1} title="下移"
+            className="p-1 rounded text-text-secondary hover:text-text-primary disabled:opacity-30">
+            <ChevronDown className="w-4 h-4" />
+          </button>
+          <button onClick={onToggle} className="p-1 rounded text-text-secondary hover:text-text-primary text-[10px]">
+            {expanded ? '收起' : '详情'}
+          </button>
+        </div>
+      </div>
+
+      {/* 详情编辑区 */}
+      {expanded && (
+        <div className="border-t border-border-default p-3 space-y-3 bg-bg-elevated/40">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <label className="text-xs text-text-secondary">
+              时长 (s)
+              <input type="number" min={1} max={15} value={clip.duration}
+                onChange={(e) => onPatch({ duration: Number(e.target.value) || 1 })}
+                className="mt-1 w-full px-2 py-1.5 rounded-md bg-bg-surface border border-border-default text-sm text-text-primary" />
+            </label>
+            <label className="text-xs text-text-secondary">
+              转场 (ms)
+              <input type="number" min={0} step={100} value={clip.transitionMs}
+                onChange={(e) => onPatch({ transitionMs: Number(e.target.value) || 0 })}
+                className="mt-1 w-full px-2 py-1.5 rounded-md bg-bg-surface border border-border-default text-sm text-text-primary" />
+            </label>
+            <label className="text-xs text-text-secondary">
+              模式
+              <select value={clip.mode} onChange={(e) => onPatch({ mode: e.target.value })}
+                className="mt-1 w-full px-2 py-1.5 rounded-md bg-bg-surface border border-border-default text-sm text-text-primary">
+                <option value="firstlast">首尾帧</option>
+                <option value="omniref">全能参考</option>
+              </select>
+            </label>
+            <label className="text-xs text-text-secondary">
+              模型
+              <select value={clip.model || 'doubao'} onChange={(e) => onPatch({ model: e.target.value })}
+                className="mt-1 w-full px-2 py-1.5 rounded-md bg-bg-surface border border-border-default text-sm text-text-primary">
+                <option value="doubao">豆包</option>
+                <option value="qwen">千问</option>
+                <option value="magpie">星辰</option>
+              </select>
+            </label>
+          </div>
+
+          <label className="block text-xs text-text-secondary">
+            提示词
+            <textarea rows={3} value={clip.prompt || ''}
+              onChange={(e) => onPatch({ prompt: e.target.value })}
+              className="mt-1 w-full px-2 py-1.5 rounded-md bg-bg-surface border border-border-default text-sm text-text-primary" />
+          </label>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button onClick={onRegenerate} disabled={genLoading}
+              className="px-3 py-1.5 rounded-md text-xs bg-primary text-white hover:opacity-90 flex items-center gap-1 disabled:opacity-50">
+              <RefreshCw className={`w-3.5 h-3.5 ${genLoading ? 'animate-spin' : ''}`} />
+              {genLoading ? '生成中…' : '重生成视频'}
+            </button>
+            <button onClick={onDuplicate}
+              className="px-3 py-1.5 rounded-md text-xs bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default flex items-center gap-1">
+              <Copy className="w-3.5 h-3.5" /> 复制镜头
+            </button>
+            <button onClick={onDelete}
+              className="px-3 py-1.5 rounded-md text-xs bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/30 flex items-center gap-1">
+              <Trash2 className="w-3.5 h-3.5" /> 删除
+            </button>
+            <span className="text-[10px] text-text-muted ml-auto">
+              帧引用：{(clip.frameRefs || []).map((r) => r.role).join(' / ') || '无'}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

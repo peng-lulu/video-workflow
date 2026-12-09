@@ -9,6 +9,7 @@ const navItems = [
   { id: 'asset', label: '素材提取' },
   { id: 'asset-library', label: '资产库' },
   { id: 'storyboard', label: '分镜制作' },
+  { id: 'canvas', label: '画布' },
   { id: 'video', label: '视频生成' },
   { id: 'template-market', label: '模板市场' },
 ]

@@ -7,6 +7,7 @@ import RequirementConfirmation from './pages/RequirementConfirmation';
 import StoryCreation from './pages/StoryCreation';
 import AssetExtraction from './pages/AssetExtraction';
 import Storyboard from './pages/Storyboard';
+import Canvas from './pages/Canvas';
 import VideoGeneration from './pages/VideoGeneration';
 import AssetLibrary from './pages/AssetLibrary';
 import TemplateMarket from './pages/TemplateMarket';
@@ -69,6 +70,14 @@ function App() {
       case 'storyboard':
         return (
           <Storyboard 
+            currentProject={currentProject}
+            onNavigate={handleNavigate}
+            onSave={handleSaveProject}
+          />
+        );
+      case 'canvas':
+        return (
+          <Canvas
             currentProject={currentProject}
             onNavigate={handleNavigate}
             onSave={handleSaveProject}
