@@ -358,6 +358,12 @@ public class ProjectController {
         if (story.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.<String, Object>of("error", "story 不能为空"));
         }
+        // 锁台账：关键参数生成前锁定，内容不得偏离（可被请求覆盖，缺省即锁定）
+        int targetDuration = req.get("duration") != null ? ((Number) req.get("duration")).intValue() : 15;
+        String aspectLock = req.get("aspect") != null ? String.valueOf(req.get("aspect")) : "16:9";
+        int maxShots = req.get("maxShots") != null ? ((Number) req.get("maxShots")).intValue() : 8;
+        String styleLock = req.get("style") != null ? String.valueOf(req.get("style")) : "写实电影感";
+        boolean withAudio = req.get("audio") != null && Boolean.parseBoolean(String.valueOf(req.get("audio")));
         return projectRepository.findById(id).map(project -> {
             try {
                 // 1. 老李 director 提示词（读 skill 原文前 6000 字作系统提示；缺失用内置兜底）
@@ -372,10 +378,19 @@ public class ProjectController {
 
                 String prompt = "你是漫剧导演（遵循以下导演方法论）。\n\n【导演方法论】\n"
                         + (director.isBlank() ? "一镜一个完整动作；景别要有节奏；慢、小、自然的动作最出效果；禁相邻同姿态复读。" : director)
-                        + "\n\n【任务】根据一句话剧情生成分镜结构，输出严格 JSON 数组（不要任何解释/代码块以外文字），每元素："
+                        + "\n\n【锁台账（已锁定，生成内容不得偏离）】\n"
+                        + "- 总时长：" + targetDuration + "s（各镜 duration 之和必须落在 ±15% 内）\n"
+                        + "- 画幅：" + aspectLock + "\n"
+                        + "- 镜数上限：" + maxShots + " 镜\n"
+                        + "- 风格：" + styleLock + "\n"
+                        + "- 音轨：" + (withAudio ? "有（需要声音设计）" : "无") + "\n"
+                        + "\n【任务】根据一句话剧情生成分镜结构，输出严格 JSON 数组（不要任何解释/代码块以外文字），每元素："
                         + "{\"shotType\":\"景别(特写/近景/中景/中远景/全景)\",\"duration\":秒(整数4-15),"
                         + "\"coreIntent\":\"该镜核心意图4-8字\",\"prompt\":\"该镜画面与动作描述60-120字，含主体/动作/场景/光线/运镜\","
-                        + "\"characters\":[\"出场角色名\"]}。镜头数按剧情需要 3-8 镜。\n\n【剧情】\n" + story;
+                        + "\"characters\":[\"出场角色名\"],\"sound\":\"声音设计(雨声/脚步/环境音等)\","
+                        + "\"sceneAnchor\":\"场景锚点(固定物/光源/站位)\",\"lens\":\"焦段(如35mm)\","
+                        + "\"actionOneLine\":\"一镜一完整动作(一句话，只含一个主动作)\"}。"
+                        + "镜数不超过上限，总时长必须守锁台账。\n\n【剧情】\n" + story;
 
                 // 2. 调 magpie 文本模型
                 String raw = magpieClient.chat(prompt, "subq/subq-savant-1.4").block();
@@ -412,23 +427,52 @@ public class ProjectController {
                     for (JsonNode c : s.path("characters")) chars.add(c.asText());
                     clip.put("characterRefs", chars);
                     clip.put("shotType", s.path("shotType").asText(""));
+                    clip.put("sound", s.path("sound").asText(""));
+                    clip.put("sceneAnchor", s.path("sceneAnchor").asText(""));
+                    clip.put("lens", s.path("lens").asText(""));
+                    clip.put("actionOneLine", s.path("actionOneLine").asText(""));
                     clips.add(clip);
                 }
                 int total = 0;
                 for (Map<String, Object> c : clips) total += (int) c.get("duration");
+                // durationPlan：每镜时长 + 总和 vs 目标，超差 ±15% 则 WARN
+                double deltaPct = targetDuration > 0 ? (total - targetDuration) * 100.0 / targetDuration : 0;
+                boolean durWarn = Math.abs(deltaPct) > 15;
+                List<Map<String, Object>> perShot = new ArrayList<>();
+                for (Map<String, Object> c : clips) {
+                    Map<String, Object> ps = new LinkedHashMap<>();
+                    ps.put("id", c.get("id"));
+                    ps.put("duration", c.get("duration"));
+                    perShot.add(ps);
+                }
+                Map<String, Object> durationPlan = new LinkedHashMap<>();
+                durationPlan.put("targetDuration", targetDuration);
+                durationPlan.put("plannedDuration", total);
+                durationPlan.put("deltaPct", Math.round(deltaPct * 10) / 10.0);
+                durationPlan.put("warn", durWarn);
+                durationPlan.put("perShot", perShot);
+                Map<String, Object> locks = new LinkedHashMap<>();
+                locks.put("duration", targetDuration);
+                locks.put("aspect", aspectLock);
+                locks.put("maxShots", maxShots);
+                locks.put("style", styleLock);
+                locks.put("audio", withAudio);
                 Map<String, Object> canvas = new LinkedHashMap<>();
                 canvas.put("version", 1);
                 canvas.put("generatedFrom", "manju-laoli-director");
                 canvas.put("sourceMode", "independent");
                 canvas.put("generatedAt", java.time.LocalDateTime.now().toString());
+                canvas.put("locks", locks);
                 canvas.put("clips", clips);
-                canvas.put("timeline", Map.of("totalDuration", total));
+                canvas.put("timeline", Map.of("totalDuration", total, "durationPlan", durationPlan));
                 project.setCanvasData(objectMapper.writeValueAsString(canvas));
                 project.setUpdatedAt(java.time.LocalDateTime.now());
                 projectRepository.save(project);
                 Map<String, Object> resp = new LinkedHashMap<>();
                 resp.put("clipCount", clips.size());
                 resp.put("totalDuration", total);
+                resp.put("durationPlan", durationPlan);
+                resp.put("locks", locks);
                 resp.put("canvasData", project.getCanvasData());
                 return ResponseEntity.ok(resp);
             } catch (Exception e) {
