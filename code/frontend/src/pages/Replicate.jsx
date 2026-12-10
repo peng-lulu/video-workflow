@@ -174,6 +174,23 @@ export default function Replicate({ currentProject, onNavigate }) {
           ))}
         </div>
 
+        {/* 路线引导：镜少可直接复刻，镜多转画布规划 */}
+        {shots.length > 0 && (
+          <div className="flex items-center gap-2 mb-6">
+            {shots.length <= 5 ? (
+              <button onClick={handleAssemble} disabled={busy !== ''}
+                className="px-3 py-2 rounded-md text-sm bg-emerald-600 text-white hover:opacity-90 flex items-center gap-1.5 disabled:opacity-50">
+                <Film className="w-4 h-4" /> 可直接复刻（{shots.length} 镜）
+              </button>
+            ) : (
+              <button onClick={() => onNavigate?.('canvas')}
+                className="px-3 py-2 rounded-md text-sm bg-primary text-white hover:opacity-90 flex items-center gap-1.5">
+                <ArrowRight className="w-4 h-4" /> 转到画布规划（{shots.length} 镜，建议先规划）
+              </button>
+            )}
+          </div>
+        )}
+
         {/* 成品播放器 */}
         {result?.url && (
           <div className="p-4 rounded-lg bg-bg-surface border border-border-default">

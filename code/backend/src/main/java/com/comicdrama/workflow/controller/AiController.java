@@ -140,12 +140,31 @@ public class AiController {
 
     /** 视频生成路由：doubao 走 ego 驱动 Seedance（图生视频/全能参考），返回 null 表示交给 Agnes */
     private Mono<String> routeVideo(String prompt, String firstFrameUrl, String model, int durationSec) {
+        return routeVideo(prompt, firstFrameUrl, model, durationSec, null);
+    }
+
+    /** 多参考图版：extraRefUrls = 角色卡等附加参考（在首帧之后）。 */
+    private Mono<String> routeVideo(String prompt, String firstFrameUrl, String model, int durationSec,
+                                    java.util.List<String> extraRefUrls) {
+        java.util.List<String> extras = new java.util.ArrayList<>();
+        if (extraRefUrls != null) {
+            for (String u : extraRefUrls) {
+                String l = resolveMediaToLocal(u);
+                if (l == null && u != null && (u.startsWith("http://") || u.startsWith("https://"))) {
+                    l = resolveMediaToLocal(downloadFrameToLocal(u));
+                }
+                if (l != null) extras.add(l);
+            }
+        }
         if (model != null && model.startsWith("magpie:")) {
             // Xing-Video2.1 经 magpie 网关（每日测试次数受限，见 MagpieClient 计数器）
             String outputDir = mediaDirs.getBase().resolve("xing-video").toString();
             String localFrame = resolveMediaToLocal(firstFrameUrl);
-            log.info("[routeVideo] 使用星辰视频(magpie/Xing-Video2.1), promptLen={}, hasFrame={}", prompt.length(), localFrame != null);
-            return magpieClient.generateVideo(prompt, localFrame, 5, "720P", "16:9", outputDir)
+            java.util.List<String> refs = new java.util.ArrayList<>();
+            if (localFrame != null) refs.add(localFrame);
+            refs.addAll(extras);
+            log.info("[routeVideo] 使用星辰视频(magpie/Xing-Video2.1), promptLen={}, refCount={}", prompt.length(), refs.size());
+            return magpieClient.generateVideoMulti(prompt, refs, 5, "720P", "16:9", outputDir)
                     .map(localPath -> "/media/xing-video/" + Path.of(localPath).getFileName().toString());
         }
         if ("doubao".equals(model)) {
@@ -157,6 +176,7 @@ public class AiController {
                 localFrame = resolveMediaToLocal(downloadFrameToLocal(firstFrameUrl));
             }
             if (localFrame != null) refs.add(localFrame);
+            refs.addAll(extras);
             int dur = Math.max(4, Math.min(15, durationSec));
             log.info("[routeVideo] 使用豆包视频(ego/Seedance), promptLen={}, refCount={}, duration={}s", prompt.length(), refs.size(), dur);
             return doubaoClient.generateVideo(prompt, outputDir, refs, dur)
@@ -959,11 +979,15 @@ public class AiController {
         Integer frameRate = request.get("frameRate") != null ? ((Number) request.get("frameRate")).intValue() : null;
         String firstFrameUrl = request.get("firstFrameUrl") != null ? String.valueOf(request.get("firstFrameUrl")) : null;
         String model = (String) request.getOrDefault("model", "agnes");
-        log.info("Generating video: model={}, promptLen={}, {}x{}, {}frames@{}fps",
-                model, prompt != null ? prompt.length() : 0, width, height, numFrames, frameRate);
+        java.util.List<String> refImages = new java.util.ArrayList<>();
+        if (request.get("refImages") instanceof java.util.List<?> rl) {
+            for (Object o : rl) if (o != null) refImages.add(String.valueOf(o));
+        }
+        log.info("Generating video: model={}, promptLen={}, {}x{}, {}frames@{}fps, refImages={}",
+                model, prompt != null ? prompt.length() : 0, width, height, numFrames, frameRate, refImages.size());
         int durationSec = (numFrames != null && frameRate != null && frameRate > 0)
                 ? Math.round((float) numFrames / frameRate) : 5;
-        Mono<String> videoMono = routeVideo(prompt, firstFrameUrl, model, durationSec);
+        Mono<String> videoMono = routeVideo(prompt, firstFrameUrl, model, durationSec, refImages);
         if (videoMono == null) {
             // Agnes 视频生成已关闭，仅保留豆包(doubao)与千问(qwen)两条视频引擎
             return Mono.just(ResponseEntity.status(400).body(Map.of(

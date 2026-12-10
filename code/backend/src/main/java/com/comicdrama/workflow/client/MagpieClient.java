@@ -105,17 +105,28 @@ public class MagpieClient {
 
     /** 视频生成：提交 → 轮询 → 下载到 outputDir，返回本地文件路径。带每日次数限制。 */
     public Mono<String> generateVideo(String prompt, String firstFrameLocal, int seconds, String size, String aspect, String outputDir) {
+        java.util.List<String> refs = new java.util.ArrayList<>();
+        if (firstFrameLocal != null) refs.add(firstFrameLocal);
+        return generateVideoMulti(prompt, refs, seconds, size, aspect, outputDir);
+    }
+
+    /** 多参考图版：refs 依次为首帧、角色卡等；input_reference 单张传字符串、多张传数组。 */
+    public Mono<String> generateVideoMulti(String prompt, java.util.List<String> refImagesLocal, int seconds, String size, String aspect, String outputDir) {
         return Mono.fromCallable(() -> {
             Path dir = Path.of(outputDir);
             Files.createDirectories(dir);
             checkAndBumpDailyCounter(dir);
 
-            Object refImage = null;
-            if (firstFrameLocal != null && Files.exists(Path.of(firstFrameLocal))) {
-                byte[] b = Files.readAllBytes(Path.of(firstFrameLocal));
-                String b64 = java.util.Base64.getEncoder().encodeToString(b);
-                refImage = "data:image/png;base64," + b64;
+            java.util.List<String> refUris = new java.util.ArrayList<>();
+            if (refImagesLocal != null) {
+                for (String p : refImagesLocal) {
+                    if (p != null && Files.exists(Path.of(p))) {
+                        byte[] b = Files.readAllBytes(Path.of(p));
+                        refUris.add("data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(b));
+                    }
+                }
             }
+            Object refImage = refUris.isEmpty() ? null : (refUris.size() == 1 ? refUris.get(0) : refUris);
             java.util.Map<String, Object> body = new java.util.HashMap<>();
             body.put("model", defaultVideoModel);
             body.put("prompt", prompt);

@@ -273,6 +273,22 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
     }
   }
 
+  // 该镜角色 → 角色卡 URL（cast 参考，多图一致性）
+  const buildCharacterCardRefs = (shot) => {
+    const refs = []
+    try {
+      const imageData = currentProject?.imageData ? JSON.parse(currentProject.imageData) : {}
+      const chars = imageData.characters || {}
+      const names = shot.characters || (shot.character ? [shot.character] : [])
+      for (const name of names) {
+        const key = Object.keys(chars).find((k) => k.trim() === String(name).trim())
+        const url = key ? chars[key]?.card?.url : null
+        if (url) refs.push(url)
+      }
+    } catch (e) { console.warn('角色卡解析失败', e) }
+    return refs
+  }
+
   // 风格库加载
   useEffect(() => {
     axios.get('/api/ai/video/prompt/styles')
@@ -319,12 +335,15 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
       const numFrames = pickNumFrames(shot.duration)
       // 首帧图片 URL：用于首尾帧引导，确保视频与关键帧视觉一致
       const firstFrameUrl = shot.frames?.start?.url || ''
+      // 角色卡参考图（cast 参考，多图一致性）
+      const refImages = buildCharacterCardRefs(shot)
       // 视频生成耗时 2-3 分钟，前端 axios timeout 5 分钟
       const response = await axios.post('/api/ai/video/generate', {
         prompt,
         numFrames,
         frameRate: 24,
         firstFrameUrl,
+        refImages,
         model: aiModel,
       }, { timeout: 300000 })
       const url = response.data?.url
@@ -384,6 +403,7 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
         numFrames,
         frameRate: 24,
         firstFrameUrl,
+        refImages: buildCharacterCardRefs(shot),
         model: aiModel,
       }
     })
