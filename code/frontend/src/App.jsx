@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Navigation from './components/Navigation';
 import Home from './pages/Home';
 import Workspace from './pages/Workspace';
@@ -8,23 +8,40 @@ import StoryCreation from './pages/StoryCreation';
 import AssetExtraction from './pages/AssetExtraction';
 import Storyboard from './pages/Storyboard';
 import Canvas from './pages/Canvas';
+import CanvasList from './pages/CanvasList';
+import CanvasDetail from './pages/CanvasDetail';
 import Replicate from './pages/Replicate';
 import VideoGeneration from './pages/VideoGeneration';
 import AssetLibrary from './pages/AssetLibrary';
 import TemplateMarket from './pages/TemplateMarket';
 
-function App() {
-  const [currentPage, setCurrentPage] = useState(
-    () => (typeof window !== 'undefined' && window.location.hash.slice(1).split('/')[0]) || 'home'
-  );
-  const [currentProject, setCurrentProject] = useState(null);
+// hash 形如 #canvas / #canvas/12（画布 v2 详情页带 id 深链）
+const parseHash = () => {
+  const raw = (typeof window !== 'undefined' && window.location.hash.slice(1)) || 'home';
+  const [page, param] = raw.split('/');
+  return { page: page || 'home', param: param || null };
+};
 
-  const handleNavigate = (page) => {
-    setCurrentPage(page);
-    // 同步 hash（只保留页名，去掉详情段），支持深链/刷新保持当前页
-    if (typeof window !== 'undefined') window.location.hash = page;
+function App() {
+  const [route, setRoute] = useState(parseHash);
+  const [currentProject, setCurrentProject] = useState(null);
+  const currentPage = route.page;
+  const canvasId = route.page === 'canvas' && route.param ? Number(route.param) : null;
+
+  // 支持详情页内部改 hash（如生成后跳转）与浏览器前进/后退
+  useEffect(() => {
+    const onHashChange = () => setRoute(parseHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const go = (page, param) => {
+    setRoute({ page, param: param || null });
+    if (typeof window !== 'undefined') window.location.hash = param ? `${page}/${param}` : page;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleNavigate = (page) => go(page);
 
   const handleSelectProject = (project) => {
     setCurrentProject(project);
@@ -76,7 +93,24 @@ function App() {
             onSave={handleSaveProject}
           />
         );
+      // 画布 v2：导航「画布」= 独立列表页；#canvas/<id> = 独立详情页。
+      // 旧的「项目内画布」（写 projects.canvasData 那套）保留在 #project-canvas，不受影响。
       case 'canvas':
+        if (canvasId) {
+          return (
+            <CanvasDetail
+              canvasId={canvasId}
+              onNavigate={handleNavigate}
+            />
+          );
+        }
+        return (
+          <CanvasList
+            onNavigate={handleNavigate}
+            onOpenCanvas={(id) => go('canvas', id)}
+          />
+        );
+      case 'project-canvas':
         return (
           <Canvas
             currentProject={currentProject}
