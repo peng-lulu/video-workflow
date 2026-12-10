@@ -30,6 +30,12 @@ public class MagpieClient {
     @Value("${magpie.base-url:http://127.0.0.1:3425}")
     private String baseUrl;
 
+    @Value("${magpie.text-model:subq/subq-savant-1.4}")
+    private String textModel;
+
+    @Value("${magpie.vision-chain:subq/subq-savant-1.4,auto/minimax-m3.1-flash,auto/glm-5.4}")
+    private String visionChain;
+
     @Value("${magpie.image-model:teleai-maas/Xing-Image2.0}")
     private String defaultImageModel;
 
@@ -38,6 +44,16 @@ public class MagpieClient {
 
     @Value("${magpie.video-daily-limit:10}")
     private int videoDailyLimit;
+
+    // ===== 运行时模型配置（/api/settings/models 读写，立即生效） =====
+    public String getTextModel() { return textModel; }
+    public void setTextModel(String m) { if (m != null && !m.isBlank()) textModel = m.trim(); }
+    public String getVisionChain() { return visionChain; }
+    public void setVisionChain(String m) { if (m != null && !m.isBlank()) visionChain = m.trim(); }
+    public String getImageModel() { return defaultImageModel; }
+    public void setImageModel(String m) { if (m != null && !m.isBlank()) defaultImageModel = m.trim(); }
+    public String getVideoModel() { return defaultVideoModel; }
+    public void setVideoModel(String m) { if (m != null && !m.isBlank()) defaultVideoModel = m.trim(); }
 
     public MagpieClient(WebClient webClient, ObjectMapper objectMapper) {
         this.webClient = webClient;

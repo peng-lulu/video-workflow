@@ -1,5 +1,6 @@
 import { Clapperboard, Bell, Settings, User, Menu, X } from 'lucide-react'
 import { useState } from 'react'
+import ModelSettingsPanel from './ModelSettingsPanel'
 
 const navItems = [
   { id: 'home', label: '首页' },
@@ -17,6 +18,7 @@ const navItems = [
 
 export default function Navigation({ currentPage, onNavigate, showUser = true }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [modelsOpen, setModelsOpen] = useState(false)
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-sticky border-b border-border-default bg-bg-overlay/80 backdrop-blur-md">
@@ -53,7 +55,7 @@ export default function Navigation({ currentPage, onNavigate, showUser = true })
               <button className="w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-150 bg-bg-surface text-text-secondary hover:text-text-primary" aria-label="通知">
                 <Bell className="w-4 h-4" />
               </button>
-              <button className="w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-150 bg-bg-surface text-text-secondary hover:text-text-primary" aria-label="设置">
+              <button onClick={() => setModelsOpen(true)} className="w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-150 bg-bg-surface text-text-secondary hover:text-text-primary" aria-label="设置">
                 <Settings className="w-4 h-4" />
               </button>
               <button className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-medium transition-colors duration-150 bg-primary-muted text-primary" aria-label="用户头像">
@@ -91,6 +93,8 @@ export default function Navigation({ currentPage, onNavigate, showUser = true })
           </div>
         </div>
       )}
+
+      {modelsOpen && <ModelSettingsPanel onClose={() => setModelsOpen(false)} />}
     </nav>
   )
 }
