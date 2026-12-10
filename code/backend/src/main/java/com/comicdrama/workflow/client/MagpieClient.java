@@ -117,23 +117,27 @@ public class MagpieClient {
             Files.createDirectories(dir);
             checkAndBumpDailyCounter(dir);
 
-            java.util.List<String> refUris = new java.util.ArrayList<>();
+            // 官方语义：input_media[] 数组，type=first_frame|last_frame（各最多 1 张），url=媒体地址
+            java.util.List<java.util.Map<String, Object>> inputMedia = new java.util.ArrayList<>();
             if (refImagesLocal != null) {
+                int idx = 0;
                 for (String p : refImagesLocal) {
+                    if (idx >= 2) break;
                     if (p != null && Files.exists(Path.of(p))) {
                         byte[] b = Files.readAllBytes(Path.of(p));
-                        refUris.add("data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(b));
+                        String uri = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(b);
+                        inputMedia.add(java.util.Map.of("type", idx == 0 ? "first_frame" : "last_frame", "url", uri));
+                        idx++;
                     }
                 }
             }
-            Object refImage = refUris.isEmpty() ? null : (refUris.size() == 1 ? refUris.get(0) : refUris);
             java.util.Map<String, Object> body = new java.util.HashMap<>();
             body.put("model", defaultVideoModel);
             body.put("prompt", prompt);
             body.put("seconds", String.valueOf(seconds <= 0 ? 5 : seconds));
             body.put("size", size == null ? "720P" : size);
             body.put("aspect_ratio", aspect == null ? "16:9" : aspect);
-            if (refImage != null) body.put("input_reference", refImage);
+            if (!inputMedia.isEmpty()) body.put("input_media", inputMedia);
 
             String submit = webClient.post().uri(baseUrl + "/v1/videos")
                     .header("Content-Type", "application/json")
