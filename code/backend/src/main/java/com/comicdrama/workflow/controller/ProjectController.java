@@ -384,16 +384,22 @@ public class ProjectController {
                         + "- 镜数上限：" + maxShots + " 镜\n"
                         + "- 风格：" + styleLock + "\n"
                         + "- 音轨：" + (withAudio ? "有（需要声音设计）" : "无") + "\n"
+                        + "\n【硬规则·动态与景别（违反即不合格）】\n"
+                        + "- 每镜必须有一个【动作】动词短语（人物做什么：抬头/攥紧/转身/后退/伸手/推门…），禁止只写静态画面或纯表情。\n"
+                        + "- 每镜必须写【运镜】（推近/拉远/摇镜/横移/跟拍/升/降，单一方向+幅度），禁止只写「固定」。\n"
+                        + "- 景别必须多样：相邻两镜不得同景别；每 3 镜至少 1 个中景或更宽（中景/中远景/全景），不得连续特写。\n"
+                        + "- 动作要「慢、小、自然」，一镜只含一个完整主动作，禁复合物理动作（翻跟头同时转圈）。\n"
                         + "\n【任务】根据一句话剧情生成分镜结构，输出严格 JSON 数组（不要任何解释/代码块以外文字），每元素："
                         + "{\"shotType\":\"景别(特写/近景/中景/中远景/全景)\",\"duration\":秒(整数4-15),"
                         + "\"coreIntent\":\"该镜核心意图4-8字\",\"prompt\":\"该镜画面与动作描述60-120字，含主体/动作/场景/光线/运镜\","
+                        + "\"action\":\"【动作】动词短语(如：缓缓抬头看向钟面)\",\"cameraMove\":\"【运镜】方向+幅度(如：极缓推近)\","
                         + "\"characters\":[\"出场角色名\"],\"sound\":\"声音设计(雨声/脚步/环境音等)\","
                         + "\"sceneAnchor\":\"场景锚点(固定物/光源/站位)\",\"lens\":\"焦段(如35mm)\","
                         + "\"actionOneLine\":\"一镜一完整动作(一句话，只含一个主动作)\"}。"
                         + "镜数不超过上限，总时长必须守锁台账。\n\n【剧情】\n" + story;
 
                 // 2. 调 magpie 文本模型
-                String raw = magpieClient.chat(prompt, "subq/subq-savant-1.4").block();
+                String raw = magpieClient.chat(prompt, magpieClient.getTextModel()).block();
                 String text = raw == null ? "" : raw.trim();
                 text = text.replaceAll("(?s)^```[a-zA-Z]*\\s*", "").replaceAll("(?s)\\s*```$", "").trim();
                 int a0 = text.indexOf('['), a1 = text.lastIndexOf(']');
@@ -431,6 +437,15 @@ public class ProjectController {
                     clip.put("sceneAnchor", s.path("sceneAnchor").asText(""));
                     clip.put("lens", s.path("lens").asText(""));
                     clip.put("actionOneLine", s.path("actionOneLine").asText(""));
+                    String act = s.path("action").asText("");
+                    String cam = s.path("cameraMove").asText("");
+                    clip.put("action", act);
+                    clip.put("cameraMove", cam);
+                    if (!act.isBlank() || !cam.isBlank()) {
+                        String base = String.valueOf(clip.get("prompt"));
+                        clip.put("prompt", (base + (act.isBlank() ? "" : " 动作：" + act)
+                                + (cam.isBlank() ? "" : " 运镜：" + cam)).trim());
+                    }
                     clips.add(clip);
                 }
                 int total = 0;
@@ -451,6 +466,27 @@ public class ProjectController {
                 durationPlan.put("deltaPct", Math.round(deltaPct * 10) / 10.0);
                 durationPlan.put("warn", durWarn);
                 durationPlan.put("perShot", perShot);
+                // sequencePlan：景别多样性机检（相邻不同景别 / 每3镜至少1个中景以上）
+                List<String> shotTypes = new ArrayList<>();
+                for (Map<String, Object> c : clips) shotTypes.add(String.valueOf(c.get("shotType")).trim());
+                List<String> seqIssues = new ArrayList<>();
+                for (int i = 1; i < shotTypes.size(); i++) {
+                    if (shotTypes.get(i).equals(shotTypes.get(i - 1))) {
+                        seqIssues.add("相邻同景别：镜" + i + "/" + (i + 1) + "（" + shotTypes.get(i) + "）");
+                    }
+                }
+                for (int i = 0; i + 2 < shotTypes.size(); i += 3) {
+                    boolean wide = false;
+                    for (int j = i; j <= i + 2; j++) {
+                        String t = shotTypes.get(j);
+                        if (t.contains("中景") || t.contains("全景") || t.contains("中远景")) wide = true;
+                    }
+                    if (!wide) seqIssues.add("每3镜无中景以上：镜" + (i + 1) + "-" + (i + 3));
+                }
+                Map<String, Object> sequencePlan = new LinkedHashMap<>();
+                sequencePlan.put("shotTypes", shotTypes);
+                sequencePlan.put("warn", !seqIssues.isEmpty());
+                sequencePlan.put("issues", seqIssues);
                 Map<String, Object> locks = new LinkedHashMap<>();
                 locks.put("duration", targetDuration);
                 locks.put("aspect", aspectLock);
@@ -464,7 +500,8 @@ public class ProjectController {
                 canvas.put("generatedAt", java.time.LocalDateTime.now().toString());
                 canvas.put("locks", locks);
                 canvas.put("clips", clips);
-                canvas.put("timeline", Map.of("totalDuration", total, "durationPlan", durationPlan));
+                canvas.put("timeline", Map.of("totalDuration", total, "durationPlan", durationPlan,
+                        "sequencePlan", sequencePlan));
                 project.setCanvasData(objectMapper.writeValueAsString(canvas));
                 project.setUpdatedAt(java.time.LocalDateTime.now());
                 projectRepository.save(project);
@@ -472,6 +509,7 @@ public class ProjectController {
                 resp.put("clipCount", clips.size());
                 resp.put("totalDuration", total);
                 resp.put("durationPlan", durationPlan);
+                resp.put("sequencePlan", sequencePlan);
                 resp.put("locks", locks);
                 resp.put("canvasData", project.getCanvasData());
                 return ResponseEntity.ok(resp);

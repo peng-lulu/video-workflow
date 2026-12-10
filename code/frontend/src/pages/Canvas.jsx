@@ -150,6 +150,7 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
         numFrames,
         frameRate: 24,
         firstFrameUrl: clip.startFrameUrl || '',
+        endFrameUrl: clip.endFrameUrl || '',
         model: clip.model || 'doubao',
       }, { timeout: 600000 })
       patchClip(index, { status: 'done', videoUrl: res.data?.url || null })
