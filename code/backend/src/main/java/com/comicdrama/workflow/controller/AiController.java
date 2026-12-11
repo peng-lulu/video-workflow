@@ -163,6 +163,8 @@ public class AiController {
             java.util.List<String> refs = new java.util.ArrayList<>();
             if (localFrame != null) refs.add(localFrame);
             refs.addAll(extras);
+            // 星辰官方：图片仅作首帧/尾帧，各最多 1 张 → 最多 2 张，顺序 [首帧, 尾帧]
+            if (refs.size() > 2) refs = refs.subList(0, 2);
             log.info("[routeVideo] 使用星辰视频(magpie/Xing-Video2.1), promptLen={}, refCount={}", prompt.length(), refs.size());
             return magpieClient.generateVideoMulti(prompt, refs, 5, "720P", "16:9", outputDir)
                     .map(localPath -> "/media/xing-video/" + Path.of(localPath).getFileName().toString());
@@ -933,7 +935,8 @@ public class AiController {
     public Mono<ResponseEntity<Map<String, Object>>> polishVideoPrompt(@RequestBody Map<String, Object> request) {
         String idea = request.get("idea") != null ? String.valueOf(request.get("idea")).trim() : "";
         String styleId = request.get("styleId") != null ? String.valueOf(request.get("styleId")).trim() : "";
-        String model = request.get("model") != null ? String.valueOf(request.get("model")) : "magpie:subq/subq-savant-1.4";
+        String model = request.get("model") != null ? String.valueOf(request.get("model"))
+                : "magpie:" + magpieClient.getTextModel();
         if (idea.isEmpty()) {
             return Mono.just(ResponseEntity.badRequest().body(Map.of("error", "idea 不能为空")));
         }
@@ -980,6 +983,9 @@ public class AiController {
         String firstFrameUrl = request.get("firstFrameUrl") != null ? String.valueOf(request.get("firstFrameUrl")) : null;
         String model = (String) request.getOrDefault("model", "agnes");
         java.util.List<String> refImages = new java.util.ArrayList<>();
+        // 尾帧：星辰官方语义「图片仅作首帧/尾帧，各最多 1 张」→ input_reference 数组顺序 [首帧, 尾帧]
+        String endFrameUrl = request.get("endFrameUrl") != null ? String.valueOf(request.get("endFrameUrl")) : null;
+        if (endFrameUrl != null && !endFrameUrl.isBlank()) refImages.add(endFrameUrl);
         if (request.get("refImages") instanceof java.util.List<?> rl) {
             for (Object o : rl) if (o != null) refImages.add(String.valueOf(o));
         }

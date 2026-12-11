@@ -162,6 +162,26 @@ function CanvasFlow({ canvasId, onNavigate }) {
 
   const [nodes, setNodes, onNodesChange] = useNodesState([])
   const [edges, setEdges, onEdgesChange] = useEdgesState([])
+  // cast 上游集合在组件内实时计算，经节点 data 注入（模块级 ACTIONS 不触发重渲染）
+  const castUpstream = useMemo(
+    () => new Set(edges.filter((e) => nodes.find((n) => n.id === e.source)?.type === 'cast').map((e) => e.target)),
+    [nodes, edges]
+  )
+  const nodesWithCast = useMemo(() => {
+    const nodeType = new Map(nodes.map((n) => [n.id, n.type]))
+    const counts = {}
+    for (const e of edges) {
+      const c = counts[e.target] || (counts[e.target] = { upstreamCount: 0, upstreamVideoCount: 0 })
+      c.upstreamCount++
+      if (nodeType.get(e.source) === 'video') c.upstreamVideoCount++
+    }
+    return nodes.map((n) => {
+      const c = counts[n.id] || { upstreamCount: 0, upstreamVideoCount: 0 }
+      const cast = castUpstream.has(n.id)
+      if (n.data?.castUpstream === cast && n.data?.upstreamVideoCount === c.upstreamVideoCount) return n
+      return { ...n, data: { ...(n.data || {}), castUpstream: cast, ...c } }
+    })
+  }, [nodes, edges, castUpstream])
   const { screenToFlowPosition, fitView, getNodes } = useReactFlow()
 
   const remoteApply = useRef(false)   // 正在用后端返回的图覆盖本地 → 不标脏
@@ -235,8 +255,26 @@ function CanvasFlow({ canvasId, onNavigate }) {
     if (!canvasId) return false
     setSaving(true)
     try {
+      // 合并式保存：先取后端最新图，把本地缺失的运行产物（outputs）补回来，避免旧页面覆盖新产物
+      let nodesToSave = stateRef.current.nodes
+      try {
+        const latest = await axios.get(`/api/canvas-projects/${canvasId}/graph`, { timeout: 15000 })
+        const remote = latest.data?.graph || latest.data
+        const remoteNodes = Array.isArray(remote?.nodes) ? remote.nodes : []
+        const remoteById = new Map(remoteNodes.map((n) => [n.id, n]))
+        nodesToSave = nodesToSave.map((n) => {
+          const r = remoteById.get(n.id)
+          if (!r) return n
+          const rOut = r.outputs || r.data?.outputs
+          const lOut = n.outputs || n.data?.outputs
+          if (!lOut && rOut) {
+            return { ...n, outputs: rOut, data: { ...(n.data || {}), outputs: rOut, status: r.data?.status || n.data?.status } }
+          }
+          return n
+        })
+      } catch (e) { /* 后端不可达时退回本地保存 */ }
       const res = await axios.put(`/api/canvas-projects/${canvasId}/graph`,
-        { graph: graphFrom(stateRef.current.nodes, stateRef.current.edges) }, { timeout: 60000 })
+        { graph: graphFrom(nodesToSave, stateRef.current.edges) }, { timeout: 60000 })
       if (res.data?.canvas) setCanvas(res.data.canvas)
       setDirty(false)
       if (!quiet) setNotice('已保存')
@@ -499,6 +537,10 @@ function CanvasFlow({ canvasId, onNavigate }) {
     openLightbox,
     notice: setNotice,
     openAssets: () => { loadAssets(); setAssetPicker({ kind: 'character', nodeId: selected }) },
+    // 预先算好「有 cast 上游」的节点集合（节点子组件渲染时读不到最新 edges 的兜底）
+    castUpstream: new Set(edges
+      .filter((e) => nodes.find((n) => n.id === e.source)?.type === 'cast')
+      .map((e) => e.target)),
   })
 
   return (
@@ -569,7 +611,7 @@ function CanvasFlow({ canvasId, onNavigate }) {
             if (e.target.closest && e.target.closest('.react-flow__pane')) onPaneDoubleClick(e)
           }}>
           <ReactFlow
-            nodes={nodes}
+            nodes={nodesWithCast}
             edges={edges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
@@ -945,7 +987,7 @@ function Thumb({ url, kind, onOpen }) {
 
 // ---- text ----
 function TextNode({ id, data, selected, ...p }) {
-  const ctx = useContextActions(p)
+  const ctx = useContextActions({ ...p, id, data })
   return (
     <NodeShell id={id} type="text" data={data} selected={selected} {...ctx}>
       <textarea rows={3} value={data.story || ''}
@@ -959,7 +1001,7 @@ function TextNode({ id, data, selected, ...p }) {
 
 // ---- storyboard ----
 function StoryboardNode({ id, data, selected, ...p }) {
-  const ctx = useContextActions(p)
+  const ctx = useContextActions({ ...p, id, data })
   const shots = data.outputs?.shots || []
   return (
     <NodeShell id={id} type="storyboard" data={data} selected={selected} {...ctx}>
@@ -1018,7 +1060,7 @@ function StoryboardNode({ id, data, selected, ...p }) {
 
 // ---- cast ----
 function CastNode({ id, data, selected, ...p }) {
-  const ctx = useContextActions(p)
+  const ctx = useContextActions({ ...p, id, data })
   const characters = data.characters || []
   const scenes = data.scenes || []
   const [open, setOpen] = useState(false)
@@ -1115,7 +1157,7 @@ function CastNode({ id, data, selected, ...p }) {
 
 // ---- keyframe ----
 function KeyframeNode({ id, data, selected, ...p }) {
-  const ctx = useContextActions(p)
+  const ctx = useContextActions({ ...p, id, data })
   const shots = ctx.upstreamShots || []
   const url = data.outputs?.url
   return (
@@ -1149,7 +1191,7 @@ function KeyframeNode({ id, data, selected, ...p }) {
 
 // ---- video ----
 function VideoNode({ id, data, selected, ...p }) {
-  const ctx = useContextActions(p)
+  const ctx = useContextActions({ ...p, id, data })
   const shots = ctx.upstreamShots || []
   const url = data.outputs?.url
   const firstFrame = data.outputs?.firstFrameUrl || data.firstFrameUrl || ctx.upstreamFirstFrame
@@ -1195,7 +1237,7 @@ function VideoNode({ id, data, selected, ...p }) {
 
 // ---- render ----
 function RenderNode({ id, data, selected, ...p }) {
-  const ctx = useContextActions(p)
+  const ctx = useContextActions({ ...p, id, data })
   const out = data.outputs || {}
   return (
     <NodeShell id={id} type="render" data={data} selected={selected} {...ctx}
@@ -1245,6 +1287,7 @@ let ACTIONS = {
   openLightbox: () => {},
   notice: () => {},
   openAssets: () => {},
+  castUpstream: null,
 }
 function setActions(next) { ACTIONS = { ...ACTIONS, ...next } }
 
@@ -1257,10 +1300,10 @@ function useContextActions(_flowProps) {
   const upNodes = nodes.filter((n) => upstreamIds.includes(n.id))
   const sb = upNodes.find((n) => n.type === 'storyboard' || n.type === 'director')
   const upstreamShots = sb?.data?.outputs?.shots || []
-  const hasCastEdge = upNodes.some((n) => n.type === 'cast')
+  const hasCastEdge = Boolean(_flowProps.data?.castUpstream) || upNodes.some((n) => n.type === 'cast')
   const kf = upNodes.find((n) => n.type === 'keyframe')
   const upstreamFirstFrame = kf?.data?.outputs?.url || ''
-  const upstreamVideoCount = upNodes.filter((n) => n.type === 'video').length
+  const upstreamVideoCount = _flowProps.data?.upstreamVideoCount ?? upNodes.filter((n) => n.type === 'video').length
   return {
     running,
     onPatch: (patch) => ACTIONS.patchNode(id, patch),

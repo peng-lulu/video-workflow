@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import axios from 'axios'
 import {
   Film, Clock, Save, Trash2, Copy, RefreshCw, ChevronUp, ChevronDown,
-  Play, LayoutGrid, AlertTriangle, Loader2, Wand2,
+  Play, LayoutGrid, AlertTriangle, Loader2, Wand2, ArrowLeft,
 } from 'lucide-react'
 
 const MODE_META = {
@@ -254,6 +254,10 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <button onClick={() => onNavigate('canvas')}
+              className="px-3 py-2 rounded-md text-sm bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default flex items-center gap-1.5">
+              <ArrowLeft className="w-4 h-4" /> 独立画布列表
+            </button>
             <button onClick={loadCanvas} disabled={loading}
               className="px-3 py-2 rounded-md text-sm bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default flex items-center gap-1.5">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> 刷新

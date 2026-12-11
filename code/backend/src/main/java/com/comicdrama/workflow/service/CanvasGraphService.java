@@ -458,6 +458,14 @@ public class CanvasGraphService {
         List<Map<String, Object>> scenes = asMaps(cast.get("scenes"));
         List<String> castRefs = asStringList(shot.get("castRefs"));
         String sceneRef = str(shot.get("sceneRef"));
+        // 兜底：上游 cast 节点已连入（cast 节点=全局资产）时，shot 没带 castRefs/sceneRef 就用台账全集
+        if (castRefs.isEmpty() && !characters.isEmpty()) {
+            castRefs = new ArrayList<>();
+            for (Map<String, Object> ch : characters) castRefs.add(str(ch.get("id")));
+        }
+        if (sceneRef.isBlank() && !scenes.isEmpty()) {
+            sceneRef = str(scenes.get(0).get("id"));
+        }
 
         List<String> refImages = new ArrayList<>();
         List<String> sheet = new ArrayList<>();
