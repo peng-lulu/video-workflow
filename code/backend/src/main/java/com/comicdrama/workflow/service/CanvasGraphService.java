@@ -2,6 +2,9 @@ package com.comicdrama.workflow.service;
 
 import com.comicdrama.workflow.client.MagpieClient;
 import com.comicdrama.workflow.controller.AiController;
+import com.comicdrama.workflow.dto.ContinuityState;
+import com.comicdrama.workflow.dto.SkillManifest;
+import com.comicdrama.workflow.dto.SkillRun;
 import com.comicdrama.workflow.entity.CanvasProject;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,12 +45,14 @@ public class CanvasGraphService {
     /** 节点类型 → 允许的输入 handle（前端连线校验 + 后端取数顺序都以此为准） */
     public static final Map<String, List<String>> INPUT_HANDLES = Map.of(
             "text", List.of(),
-            "cast", List.of(),
+            "cast", List.of("story"),
             "director", List.of("story", "cast"),
             "storyboard", List.of("story", "cast"),
+            "board", List.of("shots", "cast"),
             "keyframe", List.of("shot", "cast", "prompt"),
-            "video", List.of("firstFrame", "shot", "cast", "prompt"),
-            "render", List.of("clips")
+            "video", List.of("firstFrame", "shot", "cast", "prompt", "board"),
+            "render", List.of("clips"),
+            "skill", List.of("story", "prompt", "image", "cast")
     );
 
     public static final Map<String, List<String>> OUTPUT_HANDLES = Map.of(
@@ -55,9 +60,11 @@ public class CanvasGraphService {
             "cast", List.of("cast"),
             "director", List.of("shots"),
             "storyboard", List.of("shots"),
+            "board", List.of("board"),
             "keyframe", List.of("image", "prompt"),
             "video", List.of("video"),
-            "render", List.of("film")
+            "render", List.of("film"),
+            "skill", List.of("story", "prompt", "image")
     );
 
     /**
@@ -66,19 +73,33 @@ public class CanvasGraphService {
      * 前端连线校验与后端 /schema 端点共用这一张表，避免两处漂移。
      */
     public static final List<Map<String, String>> EDGE_RULES = List.of(
+            rule("text", "story", "cast", "story"),
             rule("text", "story", "storyboard", "story"),
             rule("text", "story", "director", "story"),
             rule("cast", "cast", "storyboard", "cast"),
             rule("cast", "cast", "director", "cast"),
+            rule("cast", "cast", "board", "cast"),
             rule("cast", "cast", "keyframe", "cast"),
             rule("cast", "cast", "video", "cast"),
+            rule("storyboard", "shots", "board", "shots"),
+            rule("director", "shots", "board", "shots"),
             rule("storyboard", "shots", "keyframe", "shot"),
             rule("storyboard", "shots", "video", "shot"),
             rule("director", "shots", "keyframe", "shot"),
             rule("director", "shots", "video", "shot"),
+            rule("board", "board", "video", "board"),
             rule("keyframe", "image", "video", "firstFrame"),
             rule("keyframe", "prompt", "video", "prompt"),
-            rule("video", "video", "render", "clips")
+            rule("video", "video", "render", "clips"),
+            // Skill 节点：上游注入 剧情/提示词/首帧/资产，下游可接分镜或视频
+            rule("text", "story", "skill", "story"),
+            rule("cast", "cast", "skill", "cast"),
+            rule("keyframe", "image", "skill", "image"),
+            rule("keyframe", "prompt", "skill", "prompt"),
+            rule("skill", "story", "storyboard", "story"),
+            rule("skill", "story", "director", "story"),
+            rule("skill", "prompt", "video", "prompt"),
+            rule("skill", "image", "video", "firstFrame")
     );
 
     private static Map<String, String> rule(String st, String sh, String tt, String th) {
@@ -102,15 +123,8 @@ public class CanvasGraphService {
         String tt = dst.path("type").asText();
         String sh = sourceHandle == null || sourceHandle.isBlank() ? first(OUTPUT_HANDLES.get(st)) : sourceHandle;
         String th = targetHandle == null || targetHandle.isBlank() ? first(INPUT_HANDLES.get(tt)) : targetHandle;
-        boolean ok = false;
-        for (Map<String, String> r : EDGE_RULES) {
-            if (r.get("sourceType").equals(st) && r.get("targetType").equals(tt)
-                    && r.get("sourceHandle").equals(sh) && r.get("targetHandle").equals(th)) { ok = true; break; }
-        }
-        if (!ok) {
-            return "类型不匹配：" + st + "[" + sh + "] 不能连到 " + tt + "[" + th + "]（允许 "
-                    + allowedFrom(st) + "）";
-        }
+        String ruleErr = typeRuleError(st, sh, tt, th);
+        if (ruleErr != null) return ruleErr;
         for (JsonNode e : graph.path("edges")) {
             if (sourceId.equals(e.path("source").asText()) && targetId.equals(e.path("target").asText())
                     && sh.equals(e.path("sourceHandle").asText("")) && th.equals(e.path("targetHandle").asText(""))) {
@@ -118,6 +132,47 @@ public class CanvasGraphService {
             }
         }
         if (createsCycle(graph, sourceId, targetId)) return "会形成环：画布只接受单向数据流";
+        return null;
+    }
+
+    /** 只查类型/handle 规则（EDGE_RULES）；合法返回 null。单条连线与整图保存共用一套判定。 */
+    private String typeRuleError(String st, String sh, String tt, String th) {
+        for (Map<String, String> r : EDGE_RULES) {
+            if (r.get("sourceType").equals(st) && r.get("targetType").equals(tt)
+                    && r.get("sourceHandle").equals(sh) && r.get("targetHandle").equals(th)) return null;
+        }
+        return "类型不匹配：" + st + "[" + sh + "] 不能连到 " + tt + "[" + th + "]（允许 " + allowedFrom(st) + "）";
+    }
+
+    /**
+     * 保存整图前逐条校验 edges（PUT /{id}/graph 用）：返回 null 表示全合法，否则第一条非法连线原因。
+     * 只按 EDGE_RULES + 句柄表校验类型（另查端点存在/自环/完全重复），不查环：
+     * 整图里已有边会被 connectionError 当成「重复连线」，所以不能直接复用单条连线校验。
+     */
+    public String edgeErrors(ObjectNode graph) {
+        Set<String> seen = new LinkedHashSet<>();
+        for (JsonNode e : graph.path("edges")) {
+            String sid = e.path("source").asText("");
+            String tid = e.path("target").asText("");
+            JsonNode src = findNode(graph, sid);
+            JsonNode dst = findNode(graph, tid);
+            if (src == null || dst == null) return "连线端点节点不存在：" + sid + " → " + tid;
+            if (sid.equals(tid)) return "不允许自环：" + sid;
+            String st = src.path("type").asText();
+            String tt = dst.path("type").asText();
+            String sh = e.path("sourceHandle").asText("");
+            if (sh.isBlank()) sh = first(OUTPUT_HANDLES.get(st));
+            String th = e.path("targetHandle").asText("");
+            if (th.isBlank()) th = first(INPUT_HANDLES.get(tt));
+            String err = typeRuleError(st, sh, tt, th);
+            if (err != null) {
+                return err + "（边 " + sid + "." + (sh.isBlank() ? "-" : sh)
+                        + " → " + tid + "." + (th.isBlank() ? "-" : th) + "）";
+            }
+            if (!seen.add(sid + "|" + sh + "|" + tid + "|" + th)) {
+                return "重复连线：" + sid + "." + sh + " → " + tid + "." + th;
+            }
+        }
         return null;
     }
 
@@ -152,14 +207,26 @@ public class CanvasGraphService {
     private final MagpieClient magpieClient;
     private final AiController aiController;
     private final com.comicdrama.workflow.config.MediaConfig.MediaDirs mediaDirs;
+    private final AssetLedgerService assetLedger;
+    private final SkillRegistry skillRegistry;
+    private final SkillRunService skillRunService;
+    private final ContinuityService continuity;
 
     public CanvasGraphService(ObjectMapper objectMapper, MagpieClient magpieClient,
                               AiController aiController,
-                              com.comicdrama.workflow.config.MediaConfig.MediaDirs mediaDirs) {
+                              com.comicdrama.workflow.config.MediaConfig.MediaDirs mediaDirs,
+                              AssetLedgerService assetLedger,
+                              SkillRegistry skillRegistry,
+                              SkillRunService skillRunService,
+                              ContinuityService continuity) {
         this.objectMapper = objectMapper;
         this.magpieClient = magpieClient;
         this.aiController = aiController;
         this.mediaDirs = mediaDirs;
+        this.assetLedger = assetLedger;
+        this.skillRegistry = skillRegistry;
+        this.skillRunService = skillRunService;
+        this.continuity = continuity;
     }
 
     // ==================== 图读写 ====================
@@ -192,119 +259,180 @@ public class CanvasGraphService {
     }
 
     /**
-     * 旧卡片流（version 2 的 {clips:[...]} + cast_data）→ 等价节点画布。
-     * 让 C2/C3 时期建的画布（如「一句话剧情」样例）打开就是节点图，不必重建。
-     * 只在 clipsData 不是图时调用；产物与原 clips 一一对应，shotIndex 保留镜序。
+     * 标准工作流模板：剧情 → 资产 → 分镜 → 帧图 → 视频 → 成片。
+     * 新建画布、一句话剧情出分镜、旧 canvasData 迁移都用这一张布局，节点上带「下一步」提示。
+     * 没有镜时也保留一组帧图/视频/成片占位节点，让模板结构完整可读。
      */
-    public ObjectNode graphFromLegacy(CanvasProject canvas) {
+    public ObjectNode standardGraph(Map<String, Object> cast, List<Map<String, Object>> shots, String story) {
+        return standardGraph(cast, shots, story, "写实电影感");
+    }
+
+    /** 带风格锁的版本：资产提示词里的风格 token 跟随分镜节点的画风。 */
+    public ObjectNode standardGraph(Map<String, Object> cast, List<Map<String, Object>> shots, String story, String style) {
         ObjectNode g = emptyGraph();
         com.fasterxml.jackson.databind.node.ArrayNode nodes = (com.fasterxml.jackson.databind.node.ArrayNode) g.get("nodes");
         com.fasterxml.jackson.databind.node.ArrayNode edges = (com.fasterxml.jackson.databind.node.ArrayNode) g.get("edges");
-        JsonNode cast = readTree(canvas.getCastData());
-        JsonNode clipsDoc = readTree(canvas.getClipsData());
-        List<JsonNode> clips = new ArrayList<>();
-        for (JsonNode c : clipsDoc.path("clips")) clips.add(c);
+        Map<String, Object> ledger = assetLedger.normalize(cast, style);
+        List<Map<String, Object>> characters = asMaps(ledger.get("characters"));
+        List<Map<String, Object>> scenes = asMaps(ledger.get("scenes"));
+        List<Map<String, Object>> props = asMaps(ledger.get("props"));
+        List<Map<String, Object>> shotList = shots == null ? List.of() : shots;
+        boolean hasStory = story != null && !story.isBlank();
+        // 顺序即管线顺序：剧情 → 资产 → 分镜 → 帧图 → 视频 → 成片
+        final int cText = 0, cCast = 380, cSb = 760, cKf = 1140, cVd = 1520, cRender = 1900;
+        final int rowH = 250;
 
-        int x = 0;
-        // ① 资产节点（cast）
-        ObjectNode castNode = objectMapper.createObjectNode();
-        castNode.put("id", "cast1");
-        castNode.put("type", "cast");
-        castNode.set("position", pos(x, 0));
-        ObjectNode cd = castNode.putObject("data");
-        cd.put("title", "cast 台账");
-        cd.set("characters", cast.path("characters").isArray() ? cast.path("characters").deepCopy() : objectMapper.createArrayNode());
-        cd.set("scenes", cast.path("scenes").isArray() ? cast.path("scenes").deepCopy() : objectMapper.createArrayNode());
-        cd.put("status", clips.isEmpty() ? "idle" : "done");
+        // ① 剧情
+        ObjectNode text = templateNode("n_text", "text", cText, 0, "剧情");
+        ObjectNode td = (ObjectNode) text.path("data");
+        td.put("story", hasStory ? story : "");
+        td.put("status", hasStory ? "done" : "idle");
+        td.put("next", "下一步：连到「资产台账」自动跑资产提取，或直接连「分镜」节点");
+        nodes.add(text);
+
+        // ② 资产台账（人物 / 场景 / 道具）：吃上游剧情，产出资产提示词与参考图
+        ObjectNode castNode = templateNode("n_cast", "cast", cCast, 0, "资产台账");
+        ObjectNode cd = (ObjectNode) castNode.path("data");
+        cd.set("characters", objectMapper.valueToTree(characters));
+        cd.set("scenes", objectMapper.valueToTree(scenes));
+        cd.set("props", objectMapper.valueToTree(props));
+        boolean hasCast = !characters.isEmpty() || !scenes.isEmpty() || !props.isEmpty();
+        cd.put("status", hasCast ? "done" : "idle");
+        cd.put("next", "下一步：核对每条资产的提示词与参考图（可点「生成资产图」），再连到分镜/帧图/视频");
         nodes.add(castNode);
-        x += 320;
 
-        // ② 分镜节点：把旧 clips 当已完成的 shots 输出，节点动作可直接复用
-        ObjectNode sb = objectMapper.createObjectNode();
-        sb.put("id", "sb1");
-        sb.put("type", "storyboard");
-        sb.set("position", pos(x, -60));
-        ObjectNode sd = sb.putObject("data");
-        sd.put("title", "分镜（从旧卡片流导入）");
-        sd.put("status", clips.isEmpty() ? "idle" : "done");
-        sd.put("duration", clipsDoc.path("timeline").path("totalDuration").asInt(20));
-        sd.put("maxShots", Math.max(8, clips.size()));
-        sd.put("minShots", Math.max(3, Math.min(4, clips.size())));
-        sd.put("style", clipsDoc.path("locks").path("style").asText("写实电影感"));
-        ObjectNode outs = sb.putObject("outputs");
-        com.fasterxml.jackson.databind.node.ArrayNode shots = outs.putArray("shots");
-        int total = 0;
-        for (JsonNode c : clips) {
-            shots.add(c.deepCopy());
-            total += c.path("duration").asInt(0);
+        // ③ 分镜
+        int totalDuration = 0;
+        for (Map<String, Object> s : shotList) totalDuration += (int) num(s.get("duration"), 0);
+        ObjectNode sb = templateNode("n_sb", "storyboard", cSb, 0, "分镜");
+        ObjectNode sd = (ObjectNode) sb.path("data");
+        sd.put("duration", totalDuration > 0 ? totalDuration : 20);
+        sd.put("maxShots", Math.max(8, shotList.size()));
+        sd.put("minShots", Math.max(3, Math.min(4, Math.max(1, shotList.size()))));
+        sd.put("style", style);
+        sd.put("next", shotList.isEmpty()
+                ? "下一步：点「生成分镜」"
+                : "下一步：连「板图」出多格板图，或直接连「帧图」补首帧");
+        if (!shotList.isEmpty()) {
+            ObjectNode outs = sb.putObject("outputs");
+            outs.set("shots", objectMapper.valueToTree(shotList));
+            outs.put("clipCount", shotList.size());
+            outs.put("totalDuration", totalDuration);
+            sd.put("status", "done");
+            sd.put("note", shotList.size() + " 镜");
         }
-        outs.put("clipCount", clips.size());
-        outs.put("totalDuration", total);
         nodes.add(sb);
-        if (!cd.get("characters").isEmpty() || !cd.get("scenes").isEmpty()) {
-            edges.add(edge("e_cast1_sb1", "cast1", "cast", "sb1", "cast"));
-        }
-        x += 340;
+        // 主线：剧情 →（资产提取）→ 分镜；资产同时供帧图/视频注入参考图
+        edges.add(edge("e_text_cast", "n_text", "story", "n_cast", "story"));
+        edges.add(edge("e_cast_sb", "n_cast", "cast", "n_sb", "cast"));
 
-        // ③ 每镜一个帧图节点 + 一个视频节点（保留已有首帧/成片 URL）
-        int i = 0;
-        for (JsonNode c : clips) {
-            i++;
-            String clipId = c.path("id").asText("S01_C" + String.format("%02d", i));
-            ObjectNode kf = objectMapper.createObjectNode();
-            kf.put("id", "kf" + i);
-            kf.put("type", "keyframe");
-            kf.set("position", pos(x, (i - 1) * 220 - 60));
-            ObjectNode kd = kf.putObject("data");
-            kd.put("title", "首帧 " + clipId);
+        // ④ 每镜一组 帧图 → 视频；没有镜时留一组占位，保证模板六段齐全
+        int pairCount = Math.max(1, shotList.size());
+        for (int i = 1; i <= pairCount; i++) {
+            Map<String, Object> shot = i <= shotList.size() ? shotList.get(i - 1) : Map.of();
+            String clipId = strOr(shot.get("id"), i <= shotList.size() ? "S01_C" + String.format("%02d", i) : "");
+            String firstFrame = str(shot.get("startFrameUrl"));
+            String videoUrl = str(shot.get("videoUrl"));
+            int y = (i - 1) * rowH;
+
+            ObjectNode kf = templateNode("kf" + i, "keyframe", cKf, y, clipId.isBlank() ? "首帧" : "首帧 " + clipId);
+            ObjectNode kd = (ObjectNode) kf.path("data");
             kd.put("clipId", clipId);
             kd.put("shotIndex", i);
-            kd.put("prompt", c.path("prompt").asText(""));
-            kd.put("model", c.path("model").asText("doubao"));
-            kd.put("status", c.path("startFrameUrl").asText("").isBlank() ? "idle" : "done");
-            if (!c.path("startFrameUrl").asText("").isBlank()) {
-                kd.put("note", c.path("startFrameUrl").asText(""));
+            kd.put("prompt", str(shot.get("prompt")));
+            kd.put("model", strOr(shot.get("model"), "doubao"));
+            kd.put("next", "下一步：首帧连到「视频」节点作前置输入（补首帧 = 提示词 + 资产参考 → 首帧图）");
+            kd.put("status", firstFrame.isBlank() ? "idle" : "done");
+            if (!firstFrame.isBlank()) {
                 ObjectNode ko = kf.putObject("outputs");
-                ko.put("url", c.path("startFrameUrl").asText(""));
-                ko.put("image", c.path("startFrameUrl").asText(""));
+                ko.put("url", firstFrame);
+                ko.put("image", firstFrame);
             }
             nodes.add(kf);
-            edges.add(edge("e_sb1_kf" + i, "sb1", "shots", "kf" + i, "shot"));
-            edges.add(edge("e_cast1_kf" + i, "cast1", "cast", "kf" + i, "cast"));
+            edges.add(edge("e_sb_kf" + i, "n_sb", "shots", "kf" + i, "shot"));
+            edges.add(edge("e_cast_kf" + i, "n_cast", "cast", "kf" + i, "cast"));
 
-            ObjectNode vd = objectMapper.createObjectNode();
-            vd.put("id", "vd" + i);
-            vd.put("type", "video");
-            vd.set("position", pos(x + 320, (i - 1) * 220 - 60));
-            ObjectNode vdd = vd.putObject("data");
-            vdd.put("title", "视频 " + clipId);
+            ObjectNode vd = templateNode("vd" + i, "video", cVd, y, clipId.isBlank() ? "视频" : "视频 " + clipId);
+            ObjectNode vdd = (ObjectNode) vd.path("data");
             vdd.put("clipId", clipId);
             vdd.put("shotIndex", i);
-            vdd.put("prompt", c.path("prompt").asText(""));
-            vdd.put("model", c.path("model").asText("doubao"));
-            vdd.put("duration", c.path("duration").asInt(5));
-            vdd.put("status", c.path("videoUrl").asText("").isBlank() ? "idle" : "done");
-            if (!c.path("videoUrl").asText("").isBlank()) {
-                vdd.put("note", c.path("videoUrl").asText(""));
+            vdd.put("prompt", str(shot.get("prompt")));
+            vdd.put("model", strOr(shot.get("model"), "doubao"));
+            vdd.put("duration", (int) num(shot.get("duration"), 5));
+            vdd.put("next", "下一步：连到「成片」节点，按连线顺序拼接");
+            vdd.put("status", videoUrl.isBlank() ? "idle" : "done");
+            if (!videoUrl.isBlank()) {
                 ObjectNode vo = vd.putObject("outputs");
-                vo.put("url", c.path("videoUrl").asText(""));
-                vo.put("video", c.path("videoUrl").asText(""));
+                vo.put("url", videoUrl);
+                vo.put("video", videoUrl);
             }
             nodes.add(vd);
-            edges.add(edge("e_kf" + i + "_vd" + i, "kf" + i, "image", "vd" + i, "firstFrame"));
-            edges.add(edge("e_vd" + i + "_render", "vd" + i, "video", "render1", "clips"));
+            edges.add(edge("e_kf_vd" + i, "kf" + i, "image", "vd" + i, "firstFrame"));
+            edges.add(edge("e_sb_vd" + i, "n_sb", "shots", "vd" + i, "shot"));
+            edges.add(edge("e_cast_vd" + i, "n_cast", "cast", "vd" + i, "cast"));
+            edges.add(edge("e_vd_render" + i, "vd" + i, "video", "n_render", "clips"));
         }
-        x += 320;
 
-        ObjectNode rn = objectMapper.createObjectNode();
-        rn.put("id", "render1");
-        rn.put("type", "render");
-        rn.set("position", pos(x, clips.size() > 1 ? (clips.size() - 1) * 110 - 60 : 0));
-        ObjectNode rd = rn.putObject("data");
-        rd.put("title", "拼接成片");
-        rd.put("status", "idle");
+        // ⑤ 成片
+        ObjectNode rn = templateNode("n_render", "render", cRender, 0, "成片");
+        ObjectNode rd = (ObjectNode) rn.path("data");
+        rd.put("next", "最后一步：点「拼接成片」（上游视频按连线顺序拼接）");
         nodes.add(rn);
-        // 上面已经按 video→render 连了线，这里补上 render 节点存在性校验（edges 指向不存在的节点会被前端忽略）
+        return g;
+    }
+
+    private ObjectNode templateNode(String id, String type, double x, double y, String title) {
+        ObjectNode n = objectMapper.createObjectNode();
+        n.put("id", id);
+        n.put("type", type);
+        n.set("position", pos(x, y));
+        ObjectNode d = n.putObject("data");
+        d.put("title", title);
+        d.put("status", "idle");
+        return n;
+    }
+
+    /**
+     * 旧 canvasData（version 2 的 {clips:[...]} + cast_data）→ 标准工作流节点图。
+     * 这是兼容入口：独立画布项目本身不依赖它；只在 clipsData 不是图时调用。
+     * 已有首帧/成片 URL 会合进对应帧图/视频节点，打开不丢产物。
+     */
+    public ObjectNode graphFromLegacy(CanvasProject canvas) {
+        JsonNode cast = readTree(canvas.getCastData());
+        JsonNode clipsDoc = readTree(canvas.getClipsData());
+        Map<String, Object> castMap = new LinkedHashMap<>();
+        castMap.put("characters", asMaps(cast.path("characters")));
+        castMap.put("scenes", asMaps(cast.path("scenes")));
+        castMap.put("props", asMaps(cast.path("props")));
+        List<Map<String, Object>> shots = new ArrayList<>();
+        List<JsonNode> clips = new ArrayList<>();
+        for (JsonNode c : clipsDoc.path("clips")) {
+            clips.add(c);
+            shots.add(objectMapper.convertValue(c, Map.class));
+        }
+        ObjectNode g = standardGraph(castMap, shots, clipsDoc.path("story").asText(""));
+        ObjectNode sd = (ObjectNode) findNode(g, "n_sb").path("data");
+        sd.put("title", "分镜（旧 canvasData 兼容导入）");
+        sd.put("style", clipsDoc.path("locks").path("style").asText("写实电影感"));
+        for (int i = 1; i <= clips.size(); i++) {
+            JsonNode c = clips.get(i - 1);
+            String firstFrame = c.path("startFrameUrl").asText("");
+            String videoUrl = c.path("videoUrl").asText("");
+            ObjectNode kf = (ObjectNode) findNode(g, "kf" + i);
+            if (kf != null && !firstFrame.isBlank()) {
+                ((ObjectNode) kf.path("data")).put("note", firstFrame);
+                ObjectNode ko = kf.putObject("outputs");
+                ko.put("url", firstFrame);
+                ko.put("image", firstFrame);
+            }
+            ObjectNode vd = (ObjectNode) findNode(g, "vd" + i);
+            if (vd != null && !videoUrl.isBlank()) {
+                ((ObjectNode) vd.path("data")).put("note", videoUrl);
+                ObjectNode vo = vd.putObject("outputs");
+                vo.put("url", videoUrl);
+                vo.put("video", videoUrl);
+            }
+        }
         return g;
     }
 
@@ -412,12 +540,14 @@ public class CanvasGraphService {
 
     // ==================== cast 台账（全局资产节点） ====================
 
-    /** 汇总画布上所有 cast 节点的角色/场景（按 id 去重），得到全局台账 */
+    /** 汇总画布上所有 cast 节点的角色/场景/道具（按 id 去重），得到全局台账 */
     public Map<String, Object> collectCast(ObjectNode graph) {
         List<Map<String, Object>> characters = new ArrayList<>();
         List<Map<String, Object>> scenes = new ArrayList<>();
+        List<Map<String, Object>> props = new ArrayList<>();
         Set<String> seenCh = new LinkedHashSet<>();
         Set<String> seenSc = new LinkedHashSet<>();
+        Set<String> seenPr = new LinkedHashSet<>();
         for (JsonNode n : graph.path("nodes")) {
             if (!"cast".equals(n.path("type").asText())) continue;
             JsonNode data = n.path("data");
@@ -431,10 +561,16 @@ public class CanvasGraphService {
                 if (key.isBlank() || !seenSc.add(key)) continue;
                 scenes.add(objectMapper.convertValue(s, Map.class));
             }
+            for (JsonNode p : data.path("props")) {
+                String key = p.path("id").asText(p.path("name").asText(""));
+                if (key.isBlank() || !seenPr.add(key)) continue;
+                props.add(objectMapper.convertValue(p, Map.class));
+            }
         }
         Map<String, Object> cast = new LinkedHashMap<>();
         cast.put("characters", characters);
         cast.put("scenes", scenes);
+        cast.put("props", props);
         return cast;
     }
 
@@ -443,8 +579,139 @@ public class CanvasGraphService {
         try {
             return objectMapper.writeValueAsString(cast);
         } catch (Exception e) {
-            return "{\"characters\":[],\"scenes\":[]}";
+            return "{\"characters\":[],\"scenes\":[],\"props\":[]}";
         }
+    }
+
+    // ==================== 资产提取（老李三清单 → 台账） ====================
+
+    /**
+     * 剧情 / 分镜文本 → 三清单 → 资产提示词，合并进 cast 节点。
+     * 已有条目只补空字段（identity / prompt / cardUrl），用户编辑过的提示词与参考图不会被覆盖。
+     */
+    public Map<String, Object> extractAssets(ObjectNode graph, String story,
+                                             List<Map<String, Object>> shots, String style) {
+        Map<String, Object> existing = collectCast(graph);
+        Map<String, Object> extracted = assetLedger.extract(story, shots, existing, style);
+        return writeLedger(graph, extracted, null);
+    }
+
+    /** 把一段台账（模型新立的人物/场景等）并进 cast 节点：与现有条目按名称合并后统一规范化。 */
+    public Map<String, Object> mergeAssets(ObjectNode graph, Map<String, Object> partial, String style) {
+        Map<String, Object> existing = collectCast(graph);
+        Map<String, Object> combined = new LinkedHashMap<>();
+        for (String key : new String[]{"characters", "scenes", "props"}) {
+            List<Map<String, Object>> list = new ArrayList<>(asMaps(existing.get(key)));
+            list.addAll(asMaps(partial.get(key)));
+            combined.put(key, list);
+        }
+        return writeLedger(graph, assetLedger.normalize(combined, style), null);
+    }
+
+    /**
+     * 台账写回：默认写第一个 cast 节点（没有就补一个）。
+     * 多个 cast 节点时按名称归属：本节点原有的留在这里，别的节点的条目不被搬走，
+     * 新条目只进目标节点。
+     */
+    private Map<String, Object> writeLedger(ObjectNode graph, Map<String, Object> ledger, String castNodeId) {
+        ObjectNode target = null;
+        for (JsonNode n : graph.path("nodes")) {
+            if (!"cast".equals(n.path("type").asText())) continue;
+            if (castNodeId != null && !castNodeId.isBlank() && !castNodeId.equals(n.path("id").asText())) continue;
+            target = (ObjectNode) n;
+            break;
+        }
+        if (target == null) {
+            target = templateNode("n_cast", "cast", 380, 0, "资产台账");
+            ((com.fasterxml.jackson.databind.node.ArrayNode) graph.get("nodes")).add(target);
+        }
+        Set<String> inTarget = new LinkedHashSet<>();
+        Set<String> elsewhere = new LinkedHashSet<>();
+        for (JsonNode n : graph.path("nodes")) {
+            if (!"cast".equals(n.path("type").asText())) continue;
+            boolean self = n.path("id").asText().equals(target.path("id").asText());
+            for (String key : new String[]{"characters", "scenes", "props"}) {
+                for (Map<String, Object> it : asMaps(n.path("data").path(key))) {
+                    (self ? inTarget : elsewhere).add(key + ":" + str(it.get("name")));
+                }
+            }
+        }
+        ObjectNode data = (ObjectNode) target.path("data");
+        Map<String, Object> summary = new LinkedHashMap<>();
+        int added = 0;
+        for (String key : new String[]{"characters", "scenes", "props"}) {
+            List<Map<String, Object>> keep = new ArrayList<>();
+            for (Map<String, Object> it : asMaps(ledger.get(key))) {
+                String tag = key + ":" + str(it.get("name"));
+                if (inTarget.contains(tag) || !elsewhere.contains(tag)) {
+                    if (!inTarget.contains(tag)) added++;
+                    keep.add(it);
+                }
+            }
+            data.set(key, objectMapper.valueToTree(keep));
+            summary.put(key, keep.size());
+        }
+        data.put("status", "done");
+        data.put("note", added > 0 ? "自动提取新增 " + added + " 项" : "台账已同步");
+        summary.put("added", added);
+        return summary;
+    }
+
+    // ==================== 画风（canvas 级 style 锁） ====================
+
+    /**
+     * 画布画风：图根上的 style 字段（{id,label,token,refImage}）。
+     * 新建画布/生成前选定，分镜与帧图/视频提示词都注入同一个 token，保证整片画风一致。
+     */
+    public Map<String, Object> styleOf(ObjectNode graph) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        JsonNode s = graph == null ? null : graph.path("style");
+        if (s == null || !s.isObject()) return out;
+        for (String k : new String[]{"id", "label", "token", "refImage"}) {
+            String v = s.path(k).asText("");
+            if (!v.isBlank()) out.put(k, v);
+        }
+        return out;
+    }
+
+    /** 画风提示词片段：【画风】label：token（没有画风返回空串） */
+    public String styleClause(Map<String, Object> style) {
+        if (style == null || style.isEmpty()) return "";
+        String label = str(style.get("label")).trim();
+        String token = str(style.get("token")).trim();
+        if (token.isBlank()) return "";
+        return "【画风】" + (label.isBlank() ? "" : label + "：") + token;
+    }
+
+    /** 画风目录（8 种内置风格）：画布风格选择器用 */
+    public List<Map<String, Object>> styleCatalog() {
+        return assetLedger.styleCatalog();
+    }
+
+    /** 按 id / label 取画风条目（没命中返回 null）。 */
+    public Map<String, Object> styleById(String idOrLabel) {
+        return assetLedger.styleById(idOrLabel);
+    }
+
+    /** 风格名 → 风格 token（资产提示词、参考图提取兜底共用）。 */
+    public String styleTokenOf(String label) {
+        return assetLedger.styleToken(label);
+    }
+
+    /** 写画风到图根并同步到分镜/资产节点（data.style + data.styleToken） */
+    public Map<String, Object> applyStyleToGraph(ObjectNode graph, Map<String, Object> style) {
+        if (style == null || style.isEmpty()) return Map.of();
+        graph.set("style", objectMapper.valueToTree(style));
+        String label = str(style.get("label"));
+        String token = str(style.get("token"));
+        for (JsonNode n : graph.path("nodes")) {
+            String t = n.path("type").asText();
+            if (!"storyboard".equals(t) && !"director".equals(t) && !"cast".equals(t)) continue;
+            ObjectNode d = (ObjectNode) n.path("data");
+            if (!label.isBlank()) d.put("style", label);
+            d.put("styleToken", token);
+        }
+        return style;
     }
 
     // ==================== 一致性注入（接线单） ====================
@@ -454,8 +721,15 @@ public class CanvasGraphService {
      * 返回 {prompt, refImages, mode, size, wiringSheet, castNames, needCast}。
      */
     public Map<String, Object> buildFrameRequest(Map<String, Object> shot, Map<String, Object> cast, String size) {
+        return buildFrameRequest(shot, cast, size, Map.of());
+    }
+
+    /** 带画风锁的版本：风格 token 追加到提示词末尾（【画风】段）。 */
+    public Map<String, Object> buildFrameRequest(Map<String, Object> shot, Map<String, Object> cast, String size,
+                                                 Map<String, Object> style) {
         List<Map<String, Object>> characters = asMaps(cast.get("characters"));
         List<Map<String, Object>> scenes = asMaps(cast.get("scenes"));
+        List<Map<String, Object>> props = asMaps(cast.get("props"));
         List<String> castRefs = asStringList(shot.get("castRefs"));
         String sceneRef = str(shot.get("sceneRef"));
         // 兜底：上游 cast 节点已连入（cast 节点=全局资产）时，shot 没带 castRefs/sceneRef 就用台账全集
@@ -465,6 +739,12 @@ public class CanvasGraphService {
         }
         if (sceneRef.isBlank() && !scenes.isEmpty()) {
             sceneRef = str(scenes.get(0).get("id"));
+        }
+        // 道具：镜头显式指定 propRefs 就只取这些，否则沿用「台账全集」语义（与角色一致）
+        List<String> propRefs = asStringList(shot.get("propRefs"));
+        if (propRefs.isEmpty() && !props.isEmpty()) {
+            propRefs = new ArrayList<>();
+            for (Map<String, Object> p : props) propRefs.add(str(p.get("id")));
         }
 
         List<String> refImages = new ArrayList<>();
@@ -478,7 +758,17 @@ public class CanvasGraphService {
             String name = strOr(ch.get("name"), id);
             castNames.add(name);
             String identity = str(ch.get("identity"));
-            String cardUrl = str(ch.get("cardUrl"));
+            String cardUrl = urlOf(ch);
+            // 年龄段变体：本镜引用某个年龄（shot.ageVariant，或提示词里出现变体名）时换对应参考图与描述
+            Map<String, Object> age = pickAgeVariant(ch, shot);
+            if (age != null) {
+                String ageUrl = str(age.get("refUrl")).trim();
+                if (ageUrl.isBlank()) ageUrl = str(age.get("cardUrl")).trim();
+                if (!ageUrl.isBlank()) cardUrl = ageUrl;
+                String agePrompt = str(age.get("prompt")).trim();
+                String label = strOr(age.get("label"), "变体");
+                identity = identity + "（" + label + (agePrompt.isBlank() ? "" : "：" + agePrompt) + "）";
+            }
             if (!cardUrl.isBlank()) {
                 refImages.add(cardUrl);
                 sheet.add("图" + refImages.size() + "（角色 " + name + "）：控制人物长相、发型、服装与体态一致性，"
@@ -489,21 +779,49 @@ public class CanvasGraphService {
             if (!identity.isBlank()) textLock.append(name).append("：").append(identity).append("；");
         }
         Map<String, Object> sc = sceneRef.isBlank() ? null : findById(scenes, sceneRef);
+        String sceneViewKey = "";
+        String sceneViewLabel = "";
+        String sceneViewUrl = "";
         if (sc != null) {
             String name = strOr(sc.get("name"), sceneRef);
             String anchor = str(sc.get("anchor"));
+            if (anchor.isBlank()) anchor = str(sc.get("identity"));
             String lighting = str(sc.get("lighting"));
-            String anchorUrl = str(sc.get("anchorUrl"));
+            // 多视角场景图：按本镜镜别挑机位（全景→45°斜俯视、俯拍→正顶、平视/近景→平视、正反打→反向）
+            sceneViewKey = SceneViews.keyForShotType(str(shot.get("shotType")));
+            sceneViewLabel = SceneViews.labelOf(sceneViewKey);
+            sceneViewUrl = SceneViews.viewUrl(sc, sceneViewKey);
+            String anchorUrl = !sceneViewUrl.isBlank() ? sceneViewUrl : urlOf(sc);
             if (!anchorUrl.isBlank()) {
                 refImages.add(anchorUrl);
-                sheet.add("图" + refImages.size() + "（场景 " + name + "）：控制场景空间结构、固定物与光线氛围，"
+                sheet.add("图" + refImages.size() + "（场景 " + name
+                        + (sceneViewUrl.isBlank() ? "" : " · " + sceneViewLabel + "视角") + "）："
+                        + "控制场景空间结构、固定物与光线氛围，"
                         + "不控制人物外观与镜头运动，强度0.8");
             } else {
-                sheet.add("（场景 " + name + " 缺锚点图，仅用文字约束：" + anchor + " " + lighting + "）");
+                sheet.add("（场景 " + name + " 缺锚点图"
+                        + (sceneViewUrl.isBlank() ? "" : "（" + sceneViewLabel + "视角）")
+                        + "，仅用文字约束：" + anchor + " " + lighting + "）");
             }
             if (!anchor.isBlank() || !lighting.isBlank()) {
                 textLock.append("场景").append(name).append("：").append(anchor).append(" ").append(lighting).append("；");
             }
+        }
+        for (String id : propRefs) {
+            Map<String, Object> pr = findById(props, id);
+            if (pr == null) continue;
+            String name = strOr(pr.get("name"), id);
+            castNames.add(name);
+            String identity = str(pr.get("identity"));
+            String img = urlOf(pr);
+            if (!img.isBlank()) {
+                refImages.add(img);
+                sheet.add("图" + refImages.size() + "（道具 " + name + "）：控制道具外形、材质与颜色，"
+                        + "不控制人物与构图，强度0.75");
+            } else {
+                sheet.add("（道具 " + name + " 缺参考图，仅用文字特征约束：" + identity + "）");
+            }
+            if (!identity.isBlank()) textLock.append("道具").append(name).append("：").append(identity).append("；");
         }
 
         boolean hasCast = !castNames.isEmpty() || sc != null;
@@ -512,6 +830,9 @@ public class CanvasGraphService {
         if (hasCast && !sheet.isEmpty()) {
             prompt.append("\n【参考图使用情况】").append(String.join("；", sheet)).append("。");
         }
+        // 画风锁：canvas 级 style token 追加在最后，帧图/视频与分镜保持同一画风
+        String styleText = styleClause(style);
+        if (!styleText.isBlank()) prompt.append("\n").append(styleText);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("needCast", !hasCast);
@@ -521,7 +842,194 @@ public class CanvasGraphService {
         out.put("castNames", castNames);
         out.put("size", strOr(size, "1024x576"));
         out.put("mode", refImages.isEmpty() ? "t2i" : "i2i");
+        if (!styleText.isBlank()) out.put("style", style);
+        if (!sceneViewKey.isBlank()) {
+            Map<String, Object> view = new LinkedHashMap<>();
+            view.put("key", sceneViewKey);
+            view.put("label", sceneViewLabel);
+            view.put("url", sceneViewUrl);
+            view.put("selected", !sceneViewUrl.isBlank());
+            out.put("sceneView", view);
+        }
         return out;
+    }
+
+    /**
+     * 本镜该用哪个年龄段变体：优先 shot.ageVariant（精确/包含匹配 label），
+     * 否则看提示词里有没有写变体名（如「童年版」「老年」）。
+     */
+    private Map<String, Object> pickAgeVariant(Map<String, Object> ch, Map<String, Object> shot) {
+        List<Map<String, Object>> variants = asMaps(ch.get("ageVariants"));
+        if (variants.isEmpty()) return null;
+        String want = str(shot.get("ageVariant")).trim();
+        String prompt = str(shot.get("prompt"));
+        for (Map<String, Object> v : variants) {
+            String label = str(v.get("label")).trim();
+            if (label.isEmpty()) continue;
+            if (!want.isEmpty() && (label.equals(want) || label.contains(want) || want.contains(label))) return v;
+            if (want.isEmpty() && !prompt.isEmpty() && prompt.contains(label)) return v;
+        }
+        return null;
+    }
+
+    /**
+     * 本镜出场角色的音色参考（cast 人物 voiceRef）：视频 / TTS 环节带上。
+     * 有 shot.castRefs 时只取本镜出场的人，取不到再回落全台账。
+     */
+    private List<String> voiceRefsOf(Map<String, Object> cast, Map<String, Object> shot) {
+        List<String> out = new ArrayList<>();
+        List<Map<String, Object>> characters = asMaps(cast.get("characters"));
+        for (String id : asStringList(shot == null ? null : shot.get("castRefs"))) {
+            Map<String, Object> ch = findById(characters, id);
+            if (ch == null) continue;
+            String v = str(ch.get("voiceRef")).trim();
+            if (!v.isBlank() && !out.contains(v)) out.add(v);
+        }
+        if (!out.isEmpty()) return out;
+        for (Map<String, Object> ch : characters) {
+            String v = str(ch.get("voiceRef")).trim();
+            if (!v.isBlank() && !out.contains(v)) out.add(v);
+        }
+        return out;
+    }
+
+    // ==================== 连续性台账（跨镜状态继承） ====================
+
+    /**
+     * 一镜的连续性继承：镜 N 的 startState 默认取同分镜镜 N-1 的 endState，
+     * 注入【起始状态继承】到提示词，冲突写进 continuityWarnings。
+     */
+    private ContinuityService.Inheritance inheritContinuity(ObjectNode graph, JsonNode node, Map<String, Object> shot) {
+        // 节点卡片上手填的 continuity 优先于上游镜的同名字段（起始/结束都叠加）
+        JsonNode nodeCont = node.path("data").path("continuity");
+        Map<String, Object> merged = shot;
+        if (nodeCont.isObject() || nodeCont.isTextual()) {
+            Map<String, Object> base = new LinkedHashMap<>();
+            base.put("continuity", shot.get("continuity"));
+            Map<String, ContinuityState> fromShot = continuity.states(base);
+            Map<String, ContinuityState> fromNode = continuity.states(Map.of("continuity", nodeCont));
+            Map<String, Object> combined = new LinkedHashMap<>();
+            combined.put("startState", continuity.overlay(fromShot.get("startState"), fromNode.get("startState")));
+            combined.put("endState", continuity.overlay(fromShot.get("endState"), fromNode.get("endState")));
+            merged = new LinkedHashMap<>(shot);
+            merged.put("continuity", combined);
+        }
+        return continuity.inherit(merged, prevShotOf(graph, node, merged));
+    }
+
+    /**
+     * 节点的镜列表：以 node.outputs 为准，没有就回落到 data.outputs。
+     * 前端把执行结果同步塞进 data.outputs（节点卡片直接读它），用户在卡片里改过的镜
+     * 只存在于 data.outputs，所以后端读上游时必须两级都看。
+     */
+    private List<Map<String, Object>> shotsOf(JsonNode node) {
+        List<Map<String, Object>> shots = asMaps(node.path("outputs").path("shots"));
+        if (shots.isEmpty()) shots = asMaps(node.path("data").path("outputs").path("shots"));
+        return shots;
+    }
+
+    /**
+     * 同分镜的上一镜（shot N-1）：沿本节点的 shot 上游找到分镜镜列表，按 clipId / order / shotId 定位本镜。
+     * 找不到（首镜、无上游分镜）返回 null。
+     */
+    private Map<String, Object> prevShotOf(ObjectNode graph, JsonNode node, Map<String, Object> shot) {
+        String clipId = str(shot.get("id"));
+        for (JsonNode src : shotSources(graph, node)) {
+            List<Map<String, Object>> shots = shotsOf(src);
+            int idx = shotIndexIn(shots, shot, clipId);
+            if (idx > 0) return shots.get(idx - 1);
+            if (idx == 0) return null;
+        }
+        return null;
+    }
+
+    /**
+     * 本节点可读的镜来源：直接连在 shot / shots handle 上的上游分镜。
+     * 没有时沿上游再走一层——视频节点通常经帧图节点间接接分镜，
+     * 镜别（场景视角）与连续性继承仍要取到同一镜，不能退回节点自带字段。
+     */
+    private List<JsonNode> shotSources(ObjectNode graph, JsonNode node) {
+        String nodeId = node.path("id").asText();
+        List<JsonNode> direct = new ArrayList<>();
+        direct.addAll(upstream(graph, nodeId, "shot"));
+        direct.addAll(upstream(graph, nodeId, "shots"));
+        if (!direct.isEmpty()) return direct;
+        List<JsonNode> deeper = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (JsonNode up : upstream(graph, nodeId, null)) {
+            String upId = up.path("id").asText();
+            for (JsonNode src : upstream(graph, upId, "shot")) {
+                if (seen.add(src.path("id").asText())) deeper.add(src);
+            }
+            for (JsonNode src : upstream(graph, upId, "shots")) {
+                if (seen.add(src.path("id").asText())) deeper.add(src);
+            }
+        }
+        return deeper;
+    }
+
+    /** 本镜在镜列表里的下标：优先 id，其次 order / shotId（1 起）。 */
+    private int shotIndexIn(List<Map<String, Object>> shots, Map<String, Object> shot, String clipId) {
+        for (int i = 0; i < shots.size(); i++) {
+            if (!clipId.isBlank() && clipId.equals(str(shots.get(i).get("id")))) return i;
+            if (!clipId.isBlank() && clipId.equals(str(shots.get(i).get("shotId")))) return i;
+        }
+        int order = (int) num(shot.get("order"), 0);
+        if (order > 0 && order <= shots.size()) return order - 1;
+        int shotId = (int) num(shot.get("shotId"), 0);
+        if (shotId > 0 && shotId <= shots.size()) return shotId - 1;
+        return -1;
+    }
+
+    /**
+     * 整组分镜的连续性：按镜序逐镜继承（镜 N 起始 = 镜 N-1 结束），
+     * 并把每镜 endState 的道具持有人/位置回写 cast 台账。返回汇总后的冲突警告。
+     */
+    private List<String> applyShotContinuity(ObjectNode graph, List<Map<String, Object>> shots) {
+        List<String> warnings = new ArrayList<>();
+        Map<String, Object> prev = null;
+        int i = 0;
+        for (Map<String, Object> shot : shots) {
+            i++;
+            ContinuityService.Inheritance inh = continuity.inherit(shot, prev);
+            shot.put("prompt", inh.getPrompt());
+            shot.put("continuity", objectMapper.convertValue(inh.getContinuity(), Map.class));
+            if (!inh.getWarnings().isEmpty()) {
+                shot.put("continuityWarnings", inh.getWarnings());
+                for (String w : inh.getWarnings()) warnings.add("镜" + i + "：" + w);
+            }
+            applyPropStates(graph, continuity.states(shot).get("endState"));
+            prev = shot;
+        }
+        return warnings;
+    }
+
+    /**
+     * 道具台账带状态：endState.propPos 的持有人/位置/朝向/损坏 合并进 cast 节点 props[].state。
+     * 返回已应用的更新项（写进节点 outputs 便于核对）。
+     */
+    private List<Map<String, Object>> applyPropStates(ObjectNode graph, ContinuityState end) {
+        List<Map<String, Object>> updates = continuity.propStateUpdates(end);
+        if (updates.isEmpty()) return updates;
+        List<Map<String, Object>> applied = new ArrayList<>();
+        for (JsonNode n : graph.path("nodes")) {
+            if (!"cast".equals(n.path("type").asText())) continue;
+            ObjectNode data = (ObjectNode) n.path("data");
+            for (JsonNode p : data.path("props")) {
+                String name = p.path("name").asText("");
+                for (Map<String, Object> u : updates) {
+                    if (name.isBlank() || !name.equals(str(u.get("name")))) continue;
+                    ObjectNode state = p.path("state").isObject()
+                            ? (ObjectNode) p.path("state") : ((ObjectNode) p).putObject("state");
+                    Object st = u.get("state");
+                    if (st instanceof Map<?, ?> m) {
+                        m.forEach((k, v) -> state.put(String.valueOf(k), String.valueOf(v)));
+                    }
+                    applied.add(u);
+                }
+            }
+        }
+        return applied;
     }
 
     // ==================== 节点执行 ====================
@@ -547,12 +1055,14 @@ public class CanvasGraphService {
             Map<String, Object> outputs;
             switch (type) {
                 case "text" -> outputs = runText(data);
-                case "cast" -> outputs = runCast(graph, data);
+                case "cast" -> outputs = runCast(graph, node, data);
                 // storyboard 是设计文档里的类型名，director 是历史实现名，两者同一执行器
                 case "director", "storyboard" -> outputs = runDirector(graph, node, data);
+                case "board" -> outputs = runBoard(graph, node, data);
                 case "keyframe" -> outputs = runKeyframe(graph, node, data);
                 case "video" -> outputs = runVideo(graph, node, data);
                 case "render" -> outputs = runRender(graph, node, data);
+                case "skill" -> outputs = runSkill(graph, node, data);
                 default -> throw new IllegalArgumentException("未知节点类型: " + type);
             }
             ((ObjectNode) node).set("outputs", objectMapper.valueToTree(outputs));
@@ -588,16 +1098,37 @@ public class CanvasGraphService {
         return out;
     }
 
-    private Map<String, Object> runCast(ObjectNode graph, ObjectNode data) {
+    /**
+     * 资产台账节点：吃上游剧情 → 跑资产提取（三清单 + 资产提示词）→ 校验缺图项。
+     * 提取只补空字段，用户手改过的提示词/参考图不会被覆盖。
+     */
+    private Map<String, Object> runCast(ObjectNode graph, JsonNode node, ObjectNode data) {
+        String story = pickStory(graph, node, data);
+        String style = data.path("style").asText("写实电影感");
+        if (!story.isBlank()) {
+            Map<String, Object> extracted = assetLedger.extract(story, List.of(), collectCast(graph), style);
+            writeLedger(graph, extracted, node.path("id").asText());
+        } else {
+            // 没有剧情可提取时至少规范化一遍：老数据补 prompt/cardUrl，保证下游注入字段齐全
+            writeLedger(graph, assetLedger.normalize(
+                    Map.of("characters", asMaps(data.path("characters")),
+                            "scenes", asMaps(data.path("scenes")),
+                            "props", asMaps(data.path("props"))), style),
+                    node.path("id").asText());
+        }
         Map<String, Object> cast = new LinkedHashMap<>();
-        cast.put("characters", objectMapper.convertValue(data.path("characters"), List.class));
-        cast.put("scenes", objectMapper.convertValue(data.path("scenes"), List.class));
+        cast.put("characters", asMaps(data.path("characters")));
+        cast.put("scenes", asMaps(data.path("scenes")));
+        cast.put("props", asMaps(data.path("props")));
         List<String> missing = new ArrayList<>();
         for (Map<String, Object> c : asMaps(cast.get("characters"))) {
-            if (str(c.get("cardUrl")).isBlank()) missing.add(strOr(c.get("name"), str(c.get("id"))) + " 缺角色卡图");
+            if (urlOf(c).isBlank()) missing.add(strOr(c.get("name"), str(c.get("id"))) + " 缺角色卡图");
         }
         for (Map<String, Object> s : asMaps(cast.get("scenes"))) {
-            if (str(s.get("anchorUrl")).isBlank()) missing.add(strOr(s.get("name"), str(s.get("id"))) + " 缺场景锚点图");
+            if (urlOf(s).isBlank()) missing.add(strOr(s.get("name"), str(s.get("id"))) + " 缺场景锚点图");
+        }
+        for (Map<String, Object> p : asMaps(cast.get("props"))) {
+            if (urlOf(p).isBlank()) missing.add(strOr(p.get("name"), str(p.get("id"))) + " 缺道具参考图");
         }
         cast.put("missingImages", missing);
         return cast;
@@ -621,7 +1152,13 @@ public class CanvasGraphService {
         int maxShots = data.path("maxShots").asInt(6);
         int minShots = Math.max(3, data.path("minShots").asInt(4));
         String aspect = data.path("aspect").asText("16:9");
-        String style = data.path("style").asText("写实电影感");
+        // 画风：节点上的 style 优先，其次画布级 style；有 token 时把 token 一起锁进分镜提示词
+        Map<String, Object> canvasStyle = styleOf(graph);
+        String style = data.path("style").asText("");
+        if (style.isBlank()) style = strOr(canvasStyle.get("label"), "写实电影感");
+        String styleToken = data.path("styleToken").asText("");
+        if (styleToken.isBlank()) styleToken = str(canvasStyle.get("token"));
+        if (!styleToken.isBlank() && !style.contains(styleToken)) style = style + "；风格 token：" + styleToken;
 
         String director = CanvasPrompts.loadDirectorMethodology();
         String prompt = CanvasPrompts.buildDirectorPrompt(story, director, targetDuration, maxShots,
@@ -645,29 +1182,289 @@ public class CanvasGraphService {
         }
         if (model == null) throw new IllegalStateException("导演模型未返回可解析 JSON：" + tail(lastError, 200));
 
-        return CanvasPrompts.shotsFromModel(objectMapper, model, characters, scenes, maxShots, minShots, targetDuration);
+        Map<String, Object> shotsOut = CanvasPrompts.shotsFromModel(objectMapper, model, characters, scenes,
+                maxShots, minShots, targetDuration);
+
+        // 分镜出完立刻回写资产台账（老李：资产先于分镜）：模型新立的人物/场景 + 镜头文本里抽出的道具
+        try {
+            mergeAssets(graph, modelCast(model), style);
+            extractAssets(graph, story, asMaps(shotsOut.get("shots")), style);
+        } catch (Exception e) {
+            // 资产提取失败不阻断分镜产出
+            log.warn("[canvas-director] 资产提取失败: {}", e.getMessage());
+        }
+        // 连续性台账：镜 N 起始状态继承镜 N-1 结束状态，并把冲突写进 continuityWarnings
+        List<String> contWarnings = applyShotContinuity(graph, asMaps(shotsOut.get("shots")));
+        if (!contWarnings.isEmpty()) shotsOut.put("continuityWarnings", contWarnings);
+        return shotsOut;
     }
 
+    /** 导演模型输出的人物/场景 → 台账片段（道具由文本提取补） */
+    private Map<String, Object> modelCast(JsonNode model) {
+        List<Map<String, Object>> characters = new ArrayList<>();
+        for (JsonNode c : model.path("characters")) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", c.path("id").asText(""));
+            m.put("name", c.path("name").asText(""));
+            m.put("identity", c.path("identity").asText(""));
+            m.put("cardUrl", c.path("cardUrl").asText(""));
+            characters.add(m);
+        }
+        List<Map<String, Object>> scenes = new ArrayList<>();
+        for (JsonNode s : model.path("scenes")) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", s.path("id").asText(""));
+            m.put("name", s.path("name").asText(""));
+            m.put("anchor", s.path("anchor").asText(""));
+            m.put("lighting", s.path("lighting").asText(""));
+            m.put("anchorUrl", s.path("anchorUrl").asText(""));
+            scenes.add(m);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("characters", characters);
+        out.put("scenes", scenes);
+        out.put("props", List.of());
+        return out;
+    }
+
+    /**
+     * 板图节点：上游分镜镜列表 + 台账 → 一张多格故事板图（magpie 生图，t2i）。
+     * 输出 board=板图 URL，供视频节点作参考图（video[board] handle）。
+     * 说明：网关生图只支持纯文生图，所以角色/场景/道具用【台账锁】文字约束，不注入参考图。
+     */
+    private Map<String, Object> runBoard(ObjectNode graph, JsonNode node, ObjectNode data) {
+        String nodeId = node.path("id").asText();
+        List<Map<String, Object>> shots = new ArrayList<>();
+        List<String> seen = new ArrayList<>();
+        for (JsonNode src : upstream(graph, nodeId, "shots")) {
+            for (Map<String, Object> s : shotsOf(src)) {
+                String key = strOr(s.get("id"), str(s.get("prompt")));
+                if (key.isBlank() || seen.contains(key)) continue;
+                seen.add(key);
+                shots.add(s);
+            }
+        }
+        if (shots.isEmpty()) {
+            throw new IllegalStateException("板图节点没有上游分镜：先连一个分镜(storyboard)节点并点「生成分镜」");
+        }
+        Map<String, Object> cast = collectCast(graph);
+        int n = shots.size();
+        int cols = n == 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+        int rows = (n + cols - 1) / cols;
+        List<Map<String, Object>> frameRefs = new ArrayList<>();
+        List<String> shotIds = new ArrayList<>();
+        StringBuilder prompt = new StringBuilder();
+        prompt.append("多格故事板（storyboard sheet），").append(cols).append(" 列 × ").append(rows)
+                .append(" 行共 ").append(n).append(" 格，从左到右从上到下按镜序排列，")
+                .append("每格下方标注镜号；统一画风，人物与场景在各格保持一致。")
+                .append("每格的构图、出场角色、对白气泡位置都必须按下面逐格说明来画。");
+        int i = 0;
+        for (Map<String, Object> s : shots) {
+            i++;
+            int row = (i - 1) / cols + 1;
+            int col = (i - 1) % cols + 1;
+            String shotId = strOr(s.get("id"), "S01_C" + String.format("%02d", i));
+            shotIds.add(shotId);
+            String shotType = strOr(s.get("shotType"), "镜");
+            List<String> names = characterNames(s, cast);
+            String dialogue = str(s.get("dialogue"));
+            String anchor = bubbleAnchor(i);
+            prompt.append("\n格").append(i).append("（第").append(row).append("行第").append(col)
+                    .append("列，").append(shotId).append("）【").append(shotType).append("】构图：")
+                    .append(composition(s, shotType))
+                    .append("；角色：").append(names.isEmpty() ? "无人物" : String.join("、", names))
+                    .append("；对白气泡：")
+                    .append(dialogue.isBlank() ? "无（本格不画气泡）"
+                            : anchor + "，圆角白底黑字，尖角指向"
+                            + (names.isEmpty() ? "说话方向" : names.get(0)) + "，文字「" + tail(dialogue, 60) + "」")
+                    .append("。画面：").append(tail(str(s.get("prompt")), 180));
+
+            Map<String, Object> frame = new LinkedHashMap<>();
+            frame.put("index", i);
+            frame.put("shotId", shotId);
+            frame.put("shotType", shotType);
+            frame.put("row", row);
+            frame.put("col", col);
+            frame.put("characters", names);
+            frame.put("dialogue", dialogue);
+            if (!dialogue.isBlank()) {
+                Map<String, Object> bubble = new LinkedHashMap<>();
+                bubble.put("anchor", anchor);
+                bubble.put("tailTo", names.isEmpty() ? "" : names.get(0));
+                bubble.put("text", dialogue);
+                frame.put("bubble", bubble);
+            }
+            Map<String, Object> rect = new LinkedHashMap<>();
+            rect.put("x", round3((col - 1) / (double) cols));
+            rect.put("y", round3((row - 1) / (double) rows));
+            rect.put("w", round3(1.0 / cols));
+            rect.put("h", round3(1.0 / rows));
+            frame.put("rect", rect);
+            frameRefs.add(frame);
+        }
+        StringBuilder lock = new StringBuilder();
+        List<String> names = new ArrayList<>();
+        for (Map<String, Object> c : asMaps(cast.get("characters"))) {
+            names.add(strOr(c.get("name"), str(c.get("id"))));
+            if (!str(c.get("identity")).isBlank()) lock.append(strOr(c.get("name"), "")).append("：").append(str(c.get("identity"))).append("；");
+        }
+        for (Map<String, Object> s : asMaps(cast.get("scenes"))) {
+            names.add(strOr(s.get("name"), str(s.get("id"))));
+            if (!str(s.get("anchor")).isBlank() || !str(s.get("lighting")).isBlank()) {
+                lock.append("场景").append(strOr(s.get("name"), "")).append("：")
+                        .append(str(s.get("anchor"))).append(" ").append(str(s.get("lighting"))).append("；");
+            }
+        }
+        for (Map<String, Object> p : asMaps(cast.get("props"))) {
+            names.add(strOr(p.get("name"), str(p.get("id"))));
+            if (!str(p.get("identity")).isBlank()) lock.append("道具").append(strOr(p.get("name"), "")).append("：").append(str(p.get("identity"))).append("；");
+        }
+        if (lock.length() > 0) prompt.append("\n【台账锁】").append(lock);
+        if (!data.path("note").asText("").isBlank()) {
+            prompt.append("\n【补充要求】").append(data.path("note").asText(""));
+        }
+
+        String size = data.path("size").asText("1024x576");
+        String model = "magpie:" + magpieClient.getImageModel();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("prompt", prompt.toString());
+        body.put("size", size);
+        body.put("mode", "t2i");
+        body.put("model", model);
+        ResponseEntity<Map<String, Object>> res = aiController.generateImage(body).block();
+        if (res == null || res.getBody() == null) throw new IllegalStateException("板图生图无响应");
+        if (!res.getStatusCode().is2xxSuccessful()) {
+            throw new IllegalStateException("板图生图失败: " + str(res.getBody().getOrDefault("error", res.getStatusCode())));
+        }
+        String url = str(res.getBody().get("url"));
+        if (url.isBlank()) throw new IllegalStateException("板图生图未返回 url");
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("url", url);
+        out.put("board", url);
+        out.put("panels", shots.size());
+        out.put("grid", Map.of("cols", cols, "rows", rows));
+        out.put("shotIds", shotIds);
+        out.put("frameRefs", frameRefs);
+        out.put("prompt", prompt.toString());
+        out.put("model", model);
+        out.put("refImages", List.of());
+        out.put("castNames", names);
+        out.put("wiringSheet", List.of("板图 " + shots.size() + " 格（" + cols + "×" + rows
+                + "）：以文字台账锁约束人物/场景/道具一致性（网关生图不支持参考图）；"
+                + "frameRefs 记录每格镜号/构图/角色/对白气泡位置；下游视频节点接收板图作参考"));
+        return out;
+    }
+
+    /** 本镜出场角色名：优先 shot.castRefs，其次镜头自带 characters 文本。 */
+    private List<String> characterNames(Map<String, Object> shot, Map<String, Object> cast) {
+        List<String> out = new ArrayList<>();
+        for (String id : asStringList(shot.get("castRefs"))) {
+            Map<String, Object> ch = findById(asMaps(cast.get("characters")), id);
+            String name = ch == null ? "" : strOr(ch.get("name"), id);
+            if (!name.isBlank() && !out.contains(name)) out.add(name);
+        }
+        if (out.isEmpty() && shot.get("characters") instanceof List<?> list) {
+            for (Object o : list) {
+                String name = o instanceof Map<?, ?> m
+                        ? strOr(m.get("name"), str(m.get("id")))
+                        : str(o);
+                if (!name.isBlank() && !out.contains(name)) out.add(name);
+            }
+        }
+        return out;
+    }
+
+    /** 单格构图：景别 + 运镜 + 镜头 + 动作，全部取自分镜字段。 */
+    private String composition(Map<String, Object> shot, String shotType) {
+        List<String> parts = new ArrayList<>();
+        parts.add(shotType);
+        String cam = str(shot.get("cameraMove"));
+        if (!cam.isBlank()) parts.add("运镜 " + cam);
+        String lens = str(shot.get("lens"));
+        if (!lens.isBlank()) parts.add("镜头 " + lens);
+        String action = str(shot.get("action"));
+        if (!action.isBlank()) parts.add("动作 " + action);
+        return String.join("，", parts);
+    }
+
+    /** 对白气泡位：按格序轮换四个角，保证多格板图里气泡不打架。 */
+    private String bubbleAnchor(int index) {
+        return switch (index % 4) {
+            case 1 -> "画格底部靠左";
+            case 2 -> "画格底部靠右";
+            case 3 -> "画格顶部靠左";
+            default -> "画格顶部靠右";
+        };
+    }
+
+    private double round3(double v) {
+        return Math.round(v * 1000) / 1000.0;
+    }
+
+    /**
+     * 取本节点可用的剧情：先看直接上游（任意 handle），没有再沿上游多跳一层。
+     * 多跳是必要的：剧情 → 资产 → 分镜 之后，分镜的直接上游是资产节点，它不产出 story。
+     */
     private String pickStory(ObjectNode graph, JsonNode node, ObjectNode data) {
-        for (JsonNode src : upstream(graph, node.path("id").asText(), "story")) {
+        String s = storyFromUpstream(graph, node, 0);
+        return s.isBlank() ? data.path("story").asText("").trim() : s;
+    }
+
+    private String storyFromUpstream(ObjectNode graph, JsonNode node, int depth) {
+        if (depth > 3) return "";
+        List<JsonNode> ups = upstream(graph, node.path("id").asText(), null);
+        for (JsonNode src : ups) {
             String s = src.path("outputs").path("story").asText("");
             if (s.isBlank()) s = src.path("data").path("story").asText("");
             if (!s.isBlank()) return s;
         }
-        return data.path("story").asText("").trim();
+        for (JsonNode src : ups) {
+            String s = storyFromUpstream(graph, src, depth + 1);
+            if (!s.isBlank()) return s;
+        }
+        return "";
     }
 
     /** 帧图节点：上游 shot（director 输出）+ 上游 cast → 注入 → 现有生图接口 */
     private Map<String, Object> runKeyframe(ObjectNode graph, JsonNode node, ObjectNode data) {
         String nodeId = node.path("id").asText();
-        Map<String, Object> shot = resolveShot(graph, node, data);
+        Map<String, Object> resolved = resolveShot(graph, node, data);
+        // 连续性台账：上一镜 endState → 本镜 startState（注入提示词 + 冲突检测）
+        ContinuityService.Inheritance cont = inheritContinuity(graph, node, resolved);
+        Map<String, Object> shot = new LinkedHashMap<>(resolved);
+        shot.put("prompt", cont.getPrompt());
+        // 年龄变体：节点上选了就覆盖本镜的 ageVariant（cast 人物 ageVariants 里同名变体的参考图优先）
+        if (!data.path("ageVariant").asText("").isBlank()) {
+            shot.put("ageVariant", data.path("ageVariant").asText(""));
+        }
         Map<String, Object> cast = collectCast(graph);
-        Map<String, Object> inj = buildFrameRequest(shot, cast, data.path("size").asText("1024x576"));
+        Map<String, Object> inj = buildFrameRequest(shot, cast, data.path("size").asText("1024x576"), styleOf(graph));
         if (Boolean.TRUE.equals(inj.get("needCast"))) {
             throw new IllegalStateException("先配置 cast：本镜未连任何资产(cast)节点，禁止裸生成首帧");
         }
         String model = data.path("model").asText("");
         List<String> refs = asStringList(inj.get("refImages"));
+        // 接线自检：dryRun 只组装请求、不调生图（不耗额度），用来核对连续性继承是否真的进了提示词
+        if (data.path("dryRun").asBoolean(false)) {
+            Map<String, Object> dry = new LinkedHashMap<>();
+            dry.put("dryRun", true);
+            dry.put("prompt", inj.get("prompt"));
+            dry.put("clipId", str(shot.get("id")));
+            dry.put("size", inj.get("size"));
+            dry.put("mode", inj.get("mode"));
+            dry.put("refImages", refs);
+            dry.put("castNames", inj.get("castNames"));
+            dry.put("wiringSheet", inj.get("wiringSheet"));
+            dry.put("sceneView", inj.get("sceneView"));
+            dry.put("continuity", cont.getContinuity());
+            dry.put("continuityInheritedFrom", cont.getPrevShotId());
+            dry.put("continuityWarnings", cont.getWarnings());
+            dry.put("propStateUpdates", applyPropStates(graph, continuity.states(shot).get("endState")));
+            dry.put("url", "");
+            dry.put("image", "");
+            return dry;
+        }
         // 星辰网关不支持 i2i：带参考图时明确报错，让用户改选豆包（而不是静默丢参考图）
         if (model.startsWith("magpie:") && !refs.isEmpty()) {
             throw new IllegalStateException("星辰网关不支持参考图（i2i）。要按 cast 参考图出图请把本节点模型切成 doubao；"
@@ -694,17 +1491,30 @@ public class CanvasGraphService {
         out.put("refImages", refs);
         out.put("wiringSheet", inj.get("wiringSheet"));
         out.put("castNames", inj.get("castNames"));
+        out.put("sceneView", inj.get("sceneView"));
         out.put("clipId", str(shot.get("id")));
         out.put("image", url);
+        out.put("continuity", cont.getContinuity());
+        out.put("continuityInheritedFrom", cont.getPrevShotId());
+        out.put("continuityWarnings", cont.getWarnings());
+        out.put("propStateUpdates", applyPropStates(graph, continuity.states(shot).get("endState")));
         return out;
     }
 
     /** 视频节点：上游帧图作首帧 + 上游 cast 注入 + 上游 shot 提示词 */
     private Map<String, Object> runVideo(ObjectNode graph, JsonNode node, ObjectNode data) {
         String nodeId = node.path("id").asText();
-        Map<String, Object> shot = resolveShot(graph, node, data);
+        Map<String, Object> resolved = resolveShot(graph, node, data);
+        // 连续性台账：上一镜 endState → 本镜 startState（注入提示词 + 冲突检测）
+        ContinuityService.Inheritance cont = inheritContinuity(graph, node, resolved);
+        Map<String, Object> shot = new LinkedHashMap<>(resolved);
+        shot.put("prompt", cont.getPrompt());
+        // 年龄变体：节点上选了就覆盖本镜的 ageVariant（cast 人物 ageVariants 里同名变体的参考图优先）
+        if (!data.path("ageVariant").asText("").isBlank()) {
+            shot.put("ageVariant", data.path("ageVariant").asText(""));
+        }
         Map<String, Object> cast = collectCast(graph);
-        Map<String, Object> inj = buildFrameRequest(shot, cast, data.path("size").asText("1024x576"));
+        Map<String, Object> inj = buildFrameRequest(shot, cast, data.path("size").asText("1024x576"), styleOf(graph));
         if (Boolean.TRUE.equals(inj.get("needCast"))) {
             throw new IllegalStateException("先配置 cast：本镜未连任何资产(cast)节点，禁止裸生成视频");
         }
@@ -715,15 +1525,55 @@ public class CanvasGraphService {
         }
         if (firstFrame.isBlank()) firstFrame = strOr(shot.get("startFrameUrl"), "");
 
-        int duration = (int) Math.max(1, Math.round(num(shot.get("duration"), data.path("duration").asDouble(5))));
+        // 时长固定档：只做 ≤10s 收敛，不按模型能力动态改档（durationPlan 随 outputs 回传，仅作提示）
+        String videoModel = data.path("model").asText("magpie");
+        // 节点上显式填的时长优先（时间轴与节点卡片都以 data.duration 为准），没填才用分镜计划时长
+        int requested = (int) Math.max(1, Math.round(data.path("duration").isNumber()
+                ? data.path("duration").asDouble()
+                : num(shot.get("duration"), 5)));
+        Map<String, Object> durationPlan = AiController.videoDurationPlan(requested);
+        int duration = (int) num(durationPlan.get("duration"), requested);
+        // 板图参考：上游 board 节点的板图加入参考图（排在首帧/资产之后）
+        List<String> refs = new ArrayList<>(asStringList(inj.get("refImages")));
+        List<String> boardRefs = new ArrayList<>();
+        for (JsonNode src : upstream(graph, nodeId, "board")) {
+            String u = src.path("outputs").path("url").asText("");
+            if (u.isBlank()) u = src.path("outputs").path("board").asText("");
+            if (!u.isBlank() && !refs.contains(u) && !boardRefs.contains(u)) boardRefs.add(u);
+        }
+        refs.addAll(boardRefs);
+        // 音色绑定：出场人物绑了 voiceRef 参考音频就随视频请求带上（口型/配音环节用）
+        List<String> voiceRefs = voiceRefsOf(cast, shot);
+        // 接线自检：dryRun 只组装请求、不调生视频（不耗额度），用来验证 board handle 等上游是否被真正引用
+        if (data.path("dryRun").asBoolean(false)) {
+            Map<String, Object> dry = new LinkedHashMap<>();
+            dry.put("dryRun", true);
+            dry.put("prompt", inj.get("prompt"));
+            dry.put("duration", duration);
+            dry.put("durationPlan", durationPlan);
+            dry.put("firstFrameUrl", firstFrame);
+            dry.put("refImages", refs);
+            dry.put("boardRefs", boardRefs);
+            dry.put("voiceRefs", voiceRefs);
+            dry.put("castNames", inj.get("castNames"));
+            dry.put("wiringSheet", inj.get("wiringSheet"));
+            dry.put("sceneView", inj.get("sceneView"));
+            dry.put("continuity", cont.getContinuity());
+            dry.put("continuityInheritedFrom", cont.getPrevShotId());
+            dry.put("continuityWarnings", cont.getWarnings());
+            dry.put("propStateUpdates", applyPropStates(graph, continuity.states(shot).get("endState")));
+            dry.put("url", "");
+            dry.put("video", "");
+            return dry;
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("prompt", inj.get("prompt"));
         body.put("numFrames", duration * 24);
         body.put("frameRate", 24);
         body.put("firstFrameUrl", firstFrame);
-        body.put("model", data.path("model").asText("magpie"));
-        List<String> refs = asStringList(inj.get("refImages"));
+        body.put("model", videoModel);
         if (!refs.isEmpty()) body.put("refImages", refs);
+        if (!voiceRefs.isEmpty()) body.put("voiceRefs", voiceRefs);
 
         ResponseEntity<Map<String, Object>> res = aiController.generateVideo(body).block();
         if (res == null || res.getBody() == null) throw new IllegalStateException("生视频无响应");
@@ -736,96 +1586,412 @@ public class CanvasGraphService {
         out.put("url", url);
         out.put("video", url);
         out.put("duration", res.getBody().getOrDefault("duration", duration));
+        out.put("durationPlan", durationPlan);
         out.put("firstFrameUrl", firstFrame);
         out.put("clipId", str(shot.get("id")));
         out.put("wiringSheet", inj.get("wiringSheet"));
+        out.put("sceneView", inj.get("sceneView"));
+        out.put("boardRefs", boardRefs);
+        out.put("voiceRefs", voiceRefs);
+        out.put("continuity", cont.getContinuity());
+        out.put("continuityInheritedFrom", cont.getPrevShotId());
+        out.put("continuityWarnings", cont.getWarnings());
+        out.put("propStateUpdates", applyPropStates(graph, continuity.states(shot).get("endState")));
         return out;
     }
 
-    /** 拼接输出：上游 video 节点的 url 顺序拼接（ffmpeg 归一化后 concat） */
+    /**
+     * 成片输出：上游视频按顺序拼接（ffmpeg 归一化后 concat），并可选：
+     *   ① 字幕轨：从各段对白生成 SRT 并烧入画面；
+     *   ② BGM：本地音频文件循环铺底 + 音量控制；
+     *   ③ 配音：对白经 magpie /v1/audio/speech 合成（音色取节点设置或角色 voiceRef）。
+     * data.segments 存在时按它剪辑（order 排序、deleted 跳过），成片节点列表据此可删/可排。
+     */
     private Map<String, Object> runRender(ObjectNode graph, JsonNode node, ObjectNode data) {
-        List<String> urls = new ArrayList<>();
-        // 上游 video 节点按 edge 声明顺序拼接（画布上从左到右连线的顺序即成片顺序）
-        for (JsonNode src : upstream(graph, node.path("id").asText(), "clips")) {
-            String u = src.path("outputs").path("url").asText("");
-            if (!u.isBlank() && !urls.contains(u)) urls.add(u);
-        }
-        if (urls.isEmpty()) {
-            // 兜底：整图扫一遍已完成的 video 节点，按节点顺序拼
-            for (JsonNode n : graph.path("nodes")) {
-                if (!"video".equals(n.path("type").asText())) continue;
-                String u = n.path("outputs").path("url").asText("");
-                if (!u.isBlank() && !urls.contains(u)) urls.add(u);
-            }
-        }
-        if (urls.isEmpty()) throw new IllegalStateException("没有可拼接的视频片段：先执行上游视频节点");
-
-        List<String> locals = new ArrayList<>();
-        List<String> missing = new ArrayList<>();
-        for (String u : urls) {
-            String local = resolveMediaToLocal(u);
-            if (local == null) missing.add(u); else locals.add(local);
-        }
-        if (!missing.isEmpty()) throw new IllegalStateException("以下视频地址取不到本地文件: " + missing);
+        List<Map<String, Object>> segments = renderSegments(graph, node, data);
+        if (segments.isEmpty()) throw new IllegalStateException("没有可拼接的视频片段：先执行上游视频节点");
+        Map<String, Map<String, Object>> shotsByClip = shotsByClipId(graph);
+        Map<String, Object> cast = collectCast(graph);
+        boolean withSubtitles = data.path("subtitles").asBoolean(false);
+        boolean withTts = data.path("tts").asBoolean(false);
+        String bgmUrl = data.path("bgm").asText("").trim();
+        double bgmVolume = data.path("bgmVolume").isNumber() ? data.path("bgmVolume").asDouble() : 0.25;
 
         try {
             Path merged = mediaDirs.getMerged();
             java.nio.file.Files.createDirectories(merged);
+            Path thumbs = merged.resolve("thumbs");
+            java.nio.file.Files.createDirectories(thumbs);
             String ts = String.valueOf(System.currentTimeMillis());
             Path work = merged.resolve("tmp-nodegraph-" + ts);
             java.nio.file.Files.createDirectories(work);
+
+            // ① 逐段归一化（1280x720/24fps）+ 探实测时长 + 首帧缩略图 + 对白
+            List<Map<String, Object>> resolved = new ArrayList<>();
             List<String> listLines = new ArrayList<>();
-            double expected = 0;
+            double total = 0;
             int i = 0;
-            for (String local : locals) {
+            for (Map<String, Object> seg : segments) {
                 i++;
+                String url = str(seg.get("url"));
+                String local = resolveMediaToLocal(url);
+                if (local == null) throw new IllegalStateException("片段地址取不到本地文件: " + url);
                 double dur = probeDuration(Path.of(local));
-                if (dur <= 0) dur = 5;
-                expected += dur;
+                if (dur <= 0) dur = Math.max(1, num(seg.get("duration"), 5));
                 Path norm = work.resolve(String.format("c%03d.mp4", i));
                 runProcess(List.of(FFMPEG, "-y", "-i", local,
                         "-vf", "fps=24,scale=1280:720:force_original_aspect_ratio=decrease,"
                                 + "pad=1280:720:(ow-iw)/2:(oh-ih)/2",
                         "-an", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
                         norm.toString()), 300);
-                listLines.add("file '" + norm.toString().replace("\\", "/") + "'");
+                String thumbName = "thumb-" + ts + "-" + String.format("%03d", i) + ".jpg";
+                runProcess(List.of(FFMPEG, "-y", "-ss", "0", "-i", norm.toString(),
+                        "-frames:v", "1", "-q:v", "3", thumbs.resolve(thumbName).toString()), 60);
+                listLines.add("file '" + norm.getFileName() + "'");
+                String clipId = str(seg.get("clipId"));
+                Map<String, Object> shot = shotsByClip.get(clipId);
+                Map<String, Object> r = new LinkedHashMap<>(seg);
+                r.put("order", i);
+                r.put("start", Math.round(total * 100) / 100.0);
+                r.put("duration", Math.round(dur * 100) / 100.0);
+                r.put("thumb", "/media/merged/thumbs/" + thumbName);
+                r.put("dialogue", shot == null ? "" : str(shot.get("dialogue")).trim());
+                resolved.add(r);
+                total += dur;
             }
+
+            // ② 静音底片：归一化片段按顺序 concat
             Path listFile = work.resolve("list.txt");
             java.nio.file.Files.write(listFile, listLines);
-            Path out = merged.resolve("nodegraph-" + ts + ".mp4");
+            Path silent = work.resolve("silent.mp4");
             runProcess(List.of(FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", listFile.toString(),
-                    "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-an", out.toString()), 600);
+                    "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-an",
+                    silent.toString()), 600);
+
+            // ③ 字幕轨：每段对白一条 cue，时间轴按实测时长累计
+            Path srt = null;
+            int cues = 0;
+            if (withSubtitles) {
+                StringBuilder sb = new StringBuilder();
+                int cue = 1;
+                for (Map<String, Object> r : resolved) {
+                    String dlg = str(r.get("dialogue")).trim();
+                    if (dlg.isEmpty()) continue;
+                    double start = num(r.get("start"), 0);
+                    double end = start + num(r.get("duration"), 5);
+                    sb.append(cue++).append("\n").append(srtTime(start)).append(" --> ").append(srtTime(end))
+                            .append("\n").append(dlg).append("\n\n");
+                }
+                if (cue > 1) {
+                    srt = work.resolve("sub.srt");
+                    java.nio.file.Files.writeString(srt, sb.toString(), java.nio.charset.StandardCharsets.UTF_8);
+                    cues = cue - 1;
+                }
+            }
+
+            // ④ 配音：逐段对白 → magpie /v1/audio/speech，记录起始时间用于对齐
+            List<Map<String, Object>> ttsSegs = new ArrayList<>();
+            List<String> ttsNotes = new ArrayList<>();
+            String ttsVoiceUsed = "";
+            if (withTts) {
+                int k = 0;
+                for (Map<String, Object> r : resolved) {
+                    String dlg = str(r.get("dialogue")).trim();
+                    if (dlg.isEmpty()) continue;
+                    Map<String, Object> shot = shotsByClip.get(str(r.get("clipId")));
+                    String voice = voiceFor(cast, data, shot, ttsNotes);
+                    try {
+                        byte[] audio = magpieClient.speech(dlg, voice, null);
+                        String fname = String.format("v%02d.mp3", ++k);
+                        java.nio.file.Files.write(work.resolve(fname), audio);
+                        Map<String, Object> t = new LinkedHashMap<>();
+                        t.put("file", fname);
+                        t.put("clipId", str(r.get("clipId")));
+                        t.put("text", dlg);
+                        t.put("voice", voice);
+                        t.put("start", r.get("start"));
+                        ttsSegs.add(t);
+                        if (!voice.isBlank()) ttsVoiceUsed = voice;
+                    } catch (Exception e) {
+                        ttsNotes.add("配音失败（沿用无配音）: " + tail(nz(e.getMessage()), 120));
+                        log.warn("[canvas-render] 配音失败 clip={}: {}", r.get("clipId"), e.getMessage());
+                    }
+                }
+            }
+
+            // ⑤ BGM：本地文件复制进工作目录（避免 filter 里转义 Windows 路径）
+            String bgmLocal = bgmUrl.isBlank() ? null : resolveMediaToLocal(bgmUrl);
+            String bgmFile = "";
+            if (bgmLocal != null) {
+                String ext = Path.of(bgmLocal).getFileName().toString();
+                int dot = ext.lastIndexOf('.');
+                bgmFile = "bgm" + (dot >= 0 ? ext.substring(dot) : ".mp3");
+                java.nio.file.Files.copy(Path.of(bgmLocal), work.resolve(bgmFile),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } else if (!bgmUrl.isBlank()) {
+                ttsNotes.add("BGM 取不到本地文件: " + bgmUrl);
+            }
+
+            // ⑥ 最终合成：烧字幕（可选）+ 混音（BGM / 配音）
+            Path out = merged.resolve("nodegraph-" + ts + ".mp4");
+            String outName = out.getFileName().toString();
+            boolean hasAudio = bgmFile.length() > 0 || !ttsSegs.isEmpty();
+            if (!hasAudio && srt == null) {
+                java.nio.file.Files.copy(silent, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } else if (!hasAudio) {
+                runProcess(work, List.of(FFMPEG, "-y", "-i", "silent.mp4",
+                        "-vf", subtitlesFilter("sub.srt"),
+                        "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-an", outName), 600);
+            } else {
+                List<String> cmd = new ArrayList<>(List.of(FFMPEG, "-y", "-i", "silent.mp4"));
+                int idx = 1;
+                StringBuilder fc = new StringBuilder();
+                List<String> labels = new ArrayList<>();
+                for (Map<String, Object> t : ttsSegs) {
+                    cmd.add("-i");
+                    cmd.add(str(t.get("file")));
+                    int startMs = (int) Math.round(num(t.get("start"), 0) * 1000);
+                    String lab = "a" + idx;
+                    fc.append("[").append(idx).append(":a]adelay=").append(startMs).append("|").append(startMs)
+                            .append("[").append(lab).append("];");
+                    labels.add(lab);
+                    idx++;
+                }
+                if (bgmFile.length() > 0) {
+                    cmd.add("-stream_loop");
+                    cmd.add("-1");
+                    cmd.add("-i");
+                    cmd.add(bgmFile);
+                    fc.append("[").append(idx).append(":a]atrim=0:").append(String.format("%.3f", total))
+                            .append(",volume=").append(bgmVolume).append("[abg];");
+                    labels.add("abg");
+                }
+                fc.append("[").append(String.join("][", labels)).append("]amix=inputs=").append(labels.size())
+                        .append(":duration=longest:normalize=0,alimiter=limit=0.95[aout];");
+                fc.append(srt != null ? "[0:v]" + subtitlesFilter("sub.srt") + "[vout]" : "[0:v]null[vout]");
+                cmd.add("-filter_complex");
+                cmd.add(fc.toString());
+                cmd.add("-map");
+                cmd.add("[vout]");
+                cmd.add("-map");
+                cmd.add("[aout]");
+                cmd.addAll(List.of("-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "192k", "-t", String.format("%.3f", total), outName));
+                runProcess(work, cmd, 600);
+            }
+
+            // ⑥ 后置：最终文件可能是在工作目录里用相对文件名生成的，统一搬到 merged
+            if (!java.nio.file.Files.exists(out)) {
+                java.nio.file.Files.copy(work.resolve(outName), out,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            // ⑦ 字幕文件另存一份到 merged，前端可直接预览/下载
+            String srtUrl = "";
+            if (srt != null) {
+                String srtName = outName.replaceAll("\\.mp4$", "") + ".srt";
+                java.nio.file.Files.copy(srt, merged.resolve(srtName), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                srtUrl = "/media/merged/" + srtName;
+            }
             double actual = probeDuration(out);
             try { deleteRecursively(work); } catch (Exception ignored) {}
 
             Map<String, Object> o = new LinkedHashMap<>();
-            o.put("url", "/media/merged/" + out.getFileName());
-            o.put("film", "/media/merged/" + out.getFileName());
-            o.put("clips", locals.size());
-            o.put("expectedDuration", Math.round(expected * 100) / 100.0);
+            o.put("url", "/media/merged/" + outName);
+            o.put("film", "/media/merged/" + outName);
+            o.put("clips", resolved.size());
+            o.put("expectedDuration", Math.round(total * 100) / 100.0);
             o.put("actualDuration", actual);
-            o.put("durationMatch", actual > 0 && Math.abs(actual - expected) < 1.0);
+            o.put("durationMatch", actual > 0 && Math.abs(actual - total) < 1.0);
+            o.put("segments", resolved);
+            Map<String, Object> sub = new LinkedHashMap<>();
+            sub.put("enabled", srt != null);
+            sub.put("url", srtUrl);
+            sub.put("cues", cues);
+            o.put("subtitles", sub);
+            Map<String, Object> bgm = new LinkedHashMap<>();
+            bgm.put("url", bgmUrl);
+            bgm.put("applied", bgmFile.length() > 0);
+            bgm.put("volume", bgmVolume);
+            o.put("bgm", bgm);
+            Map<String, Object> tts = new LinkedHashMap<>();
+            tts.put("enabled", withTts);
+            tts.put("voice", ttsVoiceUsed);
+            tts.put("segments", ttsSegs);
+            tts.put("notes", ttsNotes);
+            o.put("tts", tts);
             return o;
         } catch (Exception e) {
             throw new RuntimeException("拼接失败: " + e.getMessage(), e);
         }
     }
 
+    /** 字幕滤镜：相对路径（进程工作目录 = 片段目录），中文字体用雅黑。 */
+    private String subtitlesFilter(String srtName) {
+        return "subtitles=" + srtName
+                + ":force_style='FontName=Microsoft YaHei,FontSize=20,Outline=1,Shadow=0,MarginV=24'";
+    }
+
+    /** 秒 → SRT 时间戳 00:00:00,000 */
+    private String srtTime(double seconds) {
+        long ms = Math.max(0, Math.round(seconds * 1000));
+        long h = ms / 3600000, m = (ms % 3600000) / 60000, s = (ms % 60000) / 1000;
+        return String.format("%02d:%02d:%02d,%03d", h, m, s, ms % 1000);
+    }
+
+    /**
+     * 成片片段来源：data.segments（剪辑视角的覆盖：order 排序、deleted 跳过）优先；
+     * 否则按上游 clips 连线的声明顺序，最后兜底扫全图已完成的 video 节点。
+     */
+    private List<Map<String, Object>> renderSegments(ObjectNode graph, JsonNode node, ObjectNode data) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        JsonNode overrides = data.path("segments");
+        if (overrides.isArray() && overrides.size() > 0) {
+            List<Map<String, Object>> list = asMaps(overrides);
+            list.sort(Comparator.comparingInt(m -> (int) num(m.get("order"), 0)));
+            for (Map<String, Object> m : list) {
+                if (Boolean.TRUE.equals(m.get("deleted")) || "true".equals(String.valueOf(m.get("deleted")))) continue;
+                String u = str(m.get("url"));
+                if (u.isBlank()) continue;
+                out.add(new LinkedHashMap<>(m));
+            }
+            return out;
+        }
+        int i = 0;
+        for (JsonNode src : upstream(graph, node.path("id").asText(), "clips")) {
+            String u = src.path("outputs").path("url").asText("");
+            if (u.isBlank()) u = src.path("data").path("outputs").path("url").asText("");
+            if (u.isBlank()) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("order", ++i);
+            m.put("nodeId", src.path("id").asText());
+            m.put("clipId", src.path("outputs").path("clipId").asText(src.path("data").path("clipId").asText("")));
+            m.put("url", u);
+            out.add(m);
+        }
+        if (out.isEmpty()) {
+            for (JsonNode n : graph.path("nodes")) {
+                if (!"video".equals(n.path("type").asText())) continue;
+                String u = n.path("outputs").path("url").asText("");
+                if (u.isBlank()) continue;
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("order", ++i);
+                m.put("nodeId", n.path("id").asText());
+                m.put("clipId", n.path("outputs").path("clipId").asText(n.path("data").path("clipId").asText("")));
+                m.put("url", u);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    /** 全图镜头索引：clipId / shotId → shot（成片取对白与角色用） */
+    private Map<String, Map<String, Object>> shotsByClipId(ObjectNode graph) {
+        Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+        for (JsonNode n : graph.path("nodes")) {
+            String t = n.path("type").asText();
+            if (!"storyboard".equals(t) && !"director".equals(t)) continue;
+            for (Map<String, Object> s : shotsOf(n)) {
+                String id = str(s.get("id"));
+                if (!id.isBlank()) out.putIfAbsent(id, s);
+                String sid = str(s.get("shotId"));
+                if (!sid.isBlank()) out.putIfAbsent(sid, s);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 本段配音音色：节点 ttsVoice 优先；否则取本镜出场角色 voiceRef（音色 id 直接用，
+     * 参考音频路径记进 notes 不冒充音色 id）。
+     */
+    private String voiceFor(Map<String, Object> cast, ObjectNode data, Map<String, Object> shot, List<String> notes) {
+        String v = data.path("ttsVoice").asText("").trim();
+        if (!v.isBlank()) return v;
+        for (String id : asStringList(shot == null ? null : shot.get("castRefs"))) {
+            Map<String, Object> ch = findById(asMaps(cast.get("characters")), id);
+            if (ch == null) continue;
+            String ref = str(ch.get("voiceRef")).trim();
+            if (ref.isBlank()) continue;
+            if (ref.startsWith("http") || ref.startsWith("/") || ref.contains(".wav") || ref.contains(".mp3")) {
+                notes.add(strOr(ch.get("name"), id) + " voiceRef=" + ref + "（参考音频，语音接口只收音色 id，未直接使用）");
+                continue;
+            }
+            return ref;
+        }
+        return "";
+    }
+    /**
+     * Skill 节点：读 data.skillId + data.params，上游 story/prompt/image 注入缺失参数，
+     * 调 SkillRunService 同步执行（MVP 只允许文本/图像），产物写回节点 outputs。
+     */
+    private Map<String, Object> runSkill(ObjectNode graph, JsonNode node, ObjectNode data) {
+        String nodeId = node.path("id").asText();
+        String skillId = data.path("skillId").asText("");
+        if (skillId.isBlank()) throw new IllegalArgumentException("skill 节点还没选 Skill");
+        SkillManifest manifest = skillRegistry.get(skillId);
+        if (manifest == null) throw new IllegalArgumentException("Skill 不存在: " + skillId);
+        String execType = manifest.getExecutor() == null ? "" : manifest.getExecutor().getType();
+        if (!"text".equals(execType) && !"image".equals(execType)) {
+            throw new IllegalArgumentException("画布 MVP 只支持文本/图像 Skill，当前执行器: " + execType);
+        }
+
+        Map<String, Object> params = new LinkedHashMap<>();
+        JsonNode p = data.path("params");
+        if (p.isObject()) {
+            p.fields().forEachRemaining(e -> params.put(e.getKey(), e.getValue().isTextual()
+                    ? e.getValue().asText()
+                    : objectMapper.convertValue(e.getValue(), Object.class)));
+        }
+        // 上游注入：story → story/prompt；prompt → prompt；image → image（已手填的参数不覆盖）
+        for (JsonNode src : upstream(graph, nodeId, null)) {
+            JsonNode o = src.path("outputs");
+            String story = o.path("story").asText("");
+            String prompt = o.path("prompt").asText("");
+            String image = o.path("image").asText("");
+            if (manifest.input("story") != null && blank(params.get("story")) && !story.isBlank()) {
+                params.put("story", story);
+            }
+            if (manifest.input("prompt") != null && blank(params.get("prompt"))) {
+                if (!story.isBlank()) params.put("prompt", story);
+                else if (!prompt.isBlank()) params.put("prompt", prompt);
+            }
+            if (manifest.input("image") != null && blank(params.get("image")) && !image.isBlank()) {
+                params.put("image", image);
+            }
+        }
+        // 音色绑定：TTS 类技能若声明了 voiceRef / voice 入参，用台账里人物的音色参考自动补
+        if (blank(params.get("voiceRef")) && blank(params.get("voice"))) {
+            List<String> voices = voiceRefsOf(collectCast(graph), null);
+            if (!voices.isEmpty()) {
+                if (manifest.input("voiceRef") != null) params.put("voiceRef", voices.get(0));
+                else if (manifest.input("voice") != null) params.put("voice", voices.get(0));
+            }
+        }
+
+        SkillRun run = skillRunService.run(manifest, params);
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (run.getOutputs() != null) out.putAll(run.getOutputs());
+        out.put("runId", run.getRunId());
+        // 文本产物同时挂 story/prompt 两个输出 handle，保证下游分镜或视频节点都能接
+        Object primaryText = out.containsKey("text") ? out.get("text") : out.get("polished");
+        if (primaryText instanceof String t) {
+            out.putIfAbsent("prompt", t);
+            out.putIfAbsent("story", t);
+        }
+        return out;
+    }
+
+    private boolean blank(Object v) {
+        return v == null || String.valueOf(v).isBlank();
+    }
+
     /** 取本节点对应的镜头：优先上游 director 输出（按 clipId/shotIndex），否则用节点自带 data */
     private Map<String, Object> resolveShot(ObjectNode graph, JsonNode node, ObjectNode data) {
         String clipId = data.path("clipId").asText("");
         int shotIndex = data.path("shotIndex").asInt(0);
-        for (JsonNode src : upstream(graph, node.path("id").asText(), "shot")) {
-            List<Map<String, Object>> shots = asMaps(src.path("outputs").path("shots"));
-            for (Map<String, Object> s : shots) {
-                if (!clipId.isBlank() && clipId.equals(str(s.get("id")))) return s;
-            }
-            if (shotIndex > 0 && shotIndex <= shots.size()) return shots.get(shotIndex - 1);
-            if (!shots.isEmpty()) return shots.get(0);
-        }
-        // 也支持 director 的 shots handle（连到 prompt 时兜底）
-        for (JsonNode src : upstream(graph, node.path("id").asText(), "shots")) {
-            List<Map<String, Object>> shots = asMaps(src.path("outputs").path("shots"));
+        for (JsonNode src : shotSources(graph, node)) {
+            List<Map<String, Object>> shots = shotsOf(src);
             for (Map<String, Object> s : shots) {
                 if (!clipId.isBlank() && clipId.equals(str(s.get("id")))) return s;
             }
@@ -852,10 +2018,13 @@ public class CanvasGraphService {
     private String summarize(String type, Map<String, Object> outputs) {
         return switch (type) {
             case "director", "storyboard" -> outputs.get("shots") instanceof List<?> l ? l.size() + " 镜" : "";
+            case "board" -> outputs.getOrDefault("panels", 0) + " 格板图";
             case "keyframe", "video" -> str(outputs.get("url"));
             case "render" -> outputs.get("clips") + " 段";
             case "cast" -> asMaps(outputs.get("characters")).size() + " 角色 / "
-                    + asMaps(outputs.get("scenes")).size() + " 场景";
+                    + asMaps(outputs.get("scenes")).size() + " 场景 / "
+                    + asMaps(outputs.get("props")).size() + " 道具";
+            case "skill" -> "run " + outputs.getOrDefault("runId", "");
             default -> "";
         };
     }
@@ -868,7 +2037,7 @@ public class CanvasGraphService {
         out.put("inputHandles", INPUT_HANDLES);
         out.put("outputHandles", OUTPUT_HANDLES);
         out.put("edgeRules", EDGE_RULES);
-        out.put("nodeTypes", List.of("text", "storyboard", "cast", "keyframe", "video", "render"));
+        out.put("nodeTypes", List.of("text", "storyboard", "cast", "board", "keyframe", "video", "render", "skill"));
         return out;
     }
 
@@ -881,7 +2050,7 @@ public class CanvasGraphService {
         for (JsonNode n : graph.path("nodes")) {
             String t = n.path("type").asText();
             if (!"storyboard".equals(t) && !"director".equals(t)) continue;
-            for (Map<String, Object> shot : asMaps(n.path("outputs").path("shots"))) {
+            for (Map<String, Object> shot : shotsOf(n)) {
                 Map<String, Object> clip = new LinkedHashMap<>(shot);
                 clip.put("mode", "omniref");
                 clip.put("transitionMs", 500);
@@ -1004,12 +2173,16 @@ public class CanvasGraphService {
             sb.append(strOr(s.get("id"), "?")).append(" ").append(strOr(s.get("name"), ""))
                     .append("：").append(str(s.get("anchor"))).append(" ").append(str(s.get("lighting"))).append("\n");
         }
+        for (Map<String, Object> p : asMaps(data.path("props"))) {
+            sb.append(strOr(p.get("id"), "?")).append(" ").append(strOr(p.get("name"), ""))
+                    .append("：").append(str(p.get("identity"))).append("\n");
+        }
         return sb.toString();
     }
 
     private String shotsDigest(JsonNode node) {
         StringBuilder sb = new StringBuilder();
-        for (Map<String, Object> s : asMaps(node.path("outputs").path("shots"))) {
+        for (Map<String, Object> s : shotsOf(node)) {
             sb.append(strOr(s.get("id"), "?")).append(" ").append(strOr(s.get("shotType"), ""))
                     .append(" ").append(strOr(s.get("duration"), "")).append("s ")
                     .append(str(s.get("prompt"))).append("\n");
@@ -1064,7 +2237,13 @@ public class CanvasGraphService {
     }
 
     private void runProcess(List<String> cmd, int timeoutSec) throws Exception {
+        runProcess(null, cmd, timeoutSec);
+    }
+
+    /** 在工作目录里跑（成片合成用：字幕/音频都用相对文件名，避开 Windows 路径转义）。 */
+    private void runProcess(Path workDir, List<String> cmd, int timeoutSec) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(cmd);
+        if (workDir != null) pb.directory(workDir.toFile());
         pb.redirectErrorStream(true);
         Process p = pb.start();
         String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
@@ -1118,6 +2297,15 @@ public class CanvasGraphService {
             for (JsonNode e : n) out.add(e.asText());
         }
         return out;
+    }
+
+    /** 资产参考图：新台账统一 cardUrl，旧数据回落到 anchorUrl / imageUrl */
+    private static String urlOf(Map<String, Object> item) {
+        for (String k : new String[]{"cardUrl", "anchorUrl", "imageUrl"}) {
+            String v = str(item.get(k)).trim();
+            if (!v.isEmpty() && !"null".equals(v)) return v;
+        }
+        return "";
     }
 
     private Map<String, Object> findById(List<Map<String, Object>> list, String id) {

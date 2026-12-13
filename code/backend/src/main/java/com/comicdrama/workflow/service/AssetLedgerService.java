@@ -1,0 +1,405 @@
+package com.comicdrama.workflow.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 资产台账服务（老李资产体系：三清单 → 资产提示词 → 台账）。
+ *
+ * 一条资产的完整形态（人物 / 场景 / 道具统一）：
+ *   {id, name, identity(身份锚点), appearance(外观), prompt(资产提示词), cardUrl(参考图), locked}
+ * 场景额外保留 anchor / lighting 两个字段（空间锚点 + 光线），identity = anchor + lighting。
+ *
+ * 资产提示词按老李模板三段式拼装：身份锚点 + 外观 + 风格 token，
+ * 并把该资产类型的图面纪律（人物四格板单一面部锚点、场景五宫格无人空镜、道具单体静物无手）
+ * 一并写进正文，提示词可直接投喂生图接口。
+ */
+@Service
+public class AssetLedgerService {
+
+    private static final Logger log = LoggerFactory.getLogger(AssetLedgerService.class);
+
+    private final ObjectMapper objectMapper;
+    private volatile JsonNode styleTokens;
+
+    public AssetLedgerService(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
+
+    // ==================== 台账规范化 ====================
+
+    /**
+     * 规范化台账：补 id / identity / appearance / prompt / cardUrl / locked，按名称去重合并。
+     * 兼容旧字段：场景 anchorUrl、道具 imageUrl 会折叠进 cardUrl；已填的 prompt 不覆盖（用户编辑优先）。
+     */
+    public Map<String, Object> normalize(Map<String, Object> cast, String style) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("characters", normalizeList(AssetExtractor.KIND_CHARACTER, asMaps(cast, "characters"), "CH", style));
+        out.put("scenes", normalizeList(AssetExtractor.KIND_SCENE, asMaps(cast, "scenes"), "SC", style));
+        out.put("props", normalizeList(AssetExtractor.KIND_PROP, asMaps(cast, "props"), "PR", style));
+        return out;
+    }
+
+    private List<Map<String, Object>> normalizeList(String kind, List<Map<String, Object>> items,
+                                                    String prefix, String style) {
+        Map<String, Map<String, Object>> byName = new LinkedHashMap<>();
+        Set<String> ids = new LinkedHashSet<>();
+        int seq = 0;
+        for (Map<String, Object> raw : items) {
+            String name = str(raw.get("name")).trim();
+            if (name.isEmpty()) continue;
+            seq++;
+            Map<String, Object> it = byName.get(name);
+            if (it == null) {
+                it = new LinkedHashMap<>(raw);
+                // 先落 raw，再覆盖：id 要过冲突分配，name 用去重后的写法
+                it.put("id", allocId(prefix, str(raw.get("id")).trim(), ids, seq));
+                it.put("name", name);
+                byName.put(name, it);
+            } else {
+                for (Map.Entry<String, Object> e : raw.entrySet()) {
+                    String v = str(e.getValue()).trim();
+                    if (v.isEmpty() || "null".equals(v)) continue;
+                    String old = str(it.get(e.getKey())).trim();
+                    if (old.isEmpty() || "null".equals(old)) it.put(e.getKey(), e.getValue());
+                }
+            }
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> it : byName.values()) {
+            if (AssetExtractor.KIND_SCENE.equals(kind)) {
+                // 多视角场景图：四路机位（45°斜俯视/正顶俯视/平视/正反打），帧图/视频按镜别取用
+                it.put("views", SceneViews.normalize(it.get("views")));
+                String anchor = str(it.get("anchor")).trim();
+                String lighting = str(it.get("lighting")).trim();
+                if (str(it.get("identity")).isBlank()) it.put("identity", joinNonBlank(anchor, lighting));
+            }
+            if (AssetExtractor.KIND_CHARACTER.equals(kind)) {
+                // 年龄段变体（童年/少年/老年…）与音色绑定：缺省补空，已有内容原样保留
+                it.put("ageVariants", it.get("ageVariants") instanceof List<?> l ? l : new ArrayList<>());
+                it.putIfAbsent("voiceRef", "");
+            }
+            if (AssetExtractor.KIND_PROP.equals(kind)) {
+                // 道具台账带状态：持有人 / 位置 / 朝向 / 损坏（由连续性 endState 回写更新）
+                Map<String, Object> state = new LinkedHashMap<>();
+                Object raw = it.get("state");
+                if (raw instanceof Map<?, ?> m) {
+                    for (Map.Entry<?, ?> e : m.entrySet()) state.put(String.valueOf(e.getKey()), e.getValue());
+                }
+                for (String k : new String[]{"holder", "position", "direction", "damaged"}) {
+                    Object v = state.get(k);
+                    state.put(k, v == null ? "" : String.valueOf(v));
+                }
+                it.put("state", state);
+            }
+            String identity = str(it.get("identity")).trim();
+            String appearance = str(it.get("appearance")).trim();
+            if (appearance.isEmpty()) appearance = defaultAppearance(kind, str(it.get("name")));
+            it.put("identity", identity);
+            it.put("appearance", appearance);
+            String card = str(it.get("cardUrl")).trim();
+            if (card.isEmpty()) card = str(it.get("anchorUrl")).trim();
+            if (card.isEmpty()) card = str(it.get("imageUrl")).trim();
+            it.put("cardUrl", card);
+            it.putIfAbsent("locked", Boolean.TRUE);
+            if (str(it.get("prompt")).trim().isEmpty()) it.put("prompt", buildAssetPrompt(kind, it, styleToken(style)));
+            out.add(it);
+        }
+        return out;
+    }
+
+    private String allocId(String prefix, String wanted, Set<String> ids, int seq) {
+        String id = wanted;
+        if (id.isEmpty() || "null".equals(id) || ids.contains(id)) {
+            int n = Math.max(seq, ids.size() + 1);
+            id = prefix + String.format("%02d", n);
+            while (ids.contains(id)) id = prefix + String.format("%02d", ++n);
+        }
+        ids.add(id);
+        return id;
+    }
+
+    // ==================== 三清单提取 ====================
+
+    /**
+     * 从剧情 / 分镜文本提取三清单并合并进既有台账：
+     *   - 已有条目：只补空字段（identity / anchor / lighting），已编辑的 prompt 与 cardUrl 一律保留；
+     *   - 新条目：生成身份锚点与资产提示词，cardUrl 留空、locked=true。
+     */
+    public Map<String, Object> extract(String story, List<Map<String, Object>> shots,
+                                       Map<String, Object> existing, String style) {
+        Map<String, Object> base = normalize(existing, style);
+        String text = ((story == null ? "" : story) + "\n" + shotText(shots)).trim();
+        if (text.isEmpty()) return base;
+
+        List<Map<String, Object>> chars = new ArrayList<>(asMaps(base, "characters"));
+        List<Map<String, Object>> scenes = new ArrayList<>(asMaps(base, "scenes"));
+        List<Map<String, Object>> props = new ArrayList<>(asMaps(base, "props"));
+
+        for (String name : AssetExtractor.characters(text)) {
+            Map<String, Object> ex = findByName(chars, name);
+            String anchor = AssetExtractor.characterAnchor(name, text);
+            if (ex == null) {
+                chars.add(newItem("CH", chars.size() + 1, name, anchor, "", ""));
+            } else if (str(ex.get("identity")).isBlank()) {
+                ex.put("identity", anchor);
+                ex.put("prompt", "");
+            }
+        }
+
+        List<String> sceneNames = new ArrayList<>();
+        for (Map<String, Object> sc : scenes) sceneNames.add(str(sc.get("name")));
+        for (String name : AssetExtractor.scenes(text)) {
+            Map<String, Object> ex = findByName(scenes, name);
+            // 「旧书店」让位给已有的「旧书店柜台区」：同名不同写的场景不重复建条目
+            if (ex == null && overlapsAny(name, sceneNames)) continue;
+            if (!sceneNames.contains(name)) sceneNames.add(name);
+            String anchor = AssetExtractor.sceneAnchor(name, text);
+            String lighting = AssetExtractor.sceneLighting(name, text);
+            if (ex == null) {
+                scenes.add(newItem("SC", scenes.size() + 1, name, joinNonBlank(anchor, lighting), anchor, lighting));
+            } else {
+                if (str(ex.get("anchor")).isBlank()) ex.put("anchor", anchor);
+                if (str(ex.get("lighting")).isBlank()) ex.put("lighting", lighting);
+                if (str(ex.get("identity")).isBlank()) {
+                    ex.put("identity", joinNonBlank(str(ex.get("anchor")), str(ex.get("lighting"))));
+                    ex.put("prompt", "");
+                }
+            }
+        }
+
+        for (String name : AssetExtractor.props(text, sceneNames)) {
+            Map<String, Object> ex = findByName(props, name);
+            String anchor = AssetExtractor.propAnchor(name, text);
+            if (ex == null) {
+                props.add(newItem("PR", props.size() + 1, name, anchor, "", ""));
+            } else if (str(ex.get("identity")).isBlank()) {
+                ex.put("identity", anchor);
+                ex.put("prompt", "");
+            }
+        }
+
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put("characters", chars);
+        raw.put("scenes", scenes);
+        raw.put("props", props);
+        return normalize(raw, style);
+    }
+
+    private Map<String, Object> newItem(String prefix, int seq, String name, String identity,
+                                        String anchor, String lighting) {
+        Map<String, Object> it = new LinkedHashMap<>();
+        it.put("id", prefix + String.format("%02d", seq));
+        it.put("name", name);
+        it.put("identity", identity);
+        it.put("prompt", "");
+        it.put("cardUrl", "");
+        it.put("locked", Boolean.TRUE);
+        if (!anchor.isEmpty()) it.put("anchor", anchor);
+        if (!lighting.isEmpty()) it.put("lighting", lighting);
+        return it;
+    }
+
+    private String shotText(List<Map<String, Object>> shots) {
+        if (shots == null) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Map<String, Object> s : shots) {
+            sb.append(str(s.get("prompt"))).append("。");
+            sb.append(str(s.get("action"))).append("。");
+            sb.append(str(s.get("name"))).append("。");
+        }
+        return sb.toString();
+    }
+
+    // ==================== 资产提示词（老李模板） ====================
+
+    /**
+     * 资产提示词 = 身份锚点 + 外观 + 风格 token + 该类型的图面纪律。
+     * 三类模板分别对齐老李 character-portrait-templates / scene-grid-template / prop-template。
+     */
+    public String buildAssetPrompt(String kind, Map<String, Object> item, String token) {
+        String name = str(item.get("name"));
+        String identity = str(item.get("identity")).trim();
+        String appearance = str(item.get("appearance")).trim();
+        if (identity.isEmpty()) identity = "待补（按剧情补：外观 / 材质 / 锚点）";
+        StringBuilder sb = new StringBuilder();
+        switch (kind) {
+            case AssetExtractor.KIND_CHARACTER -> sb
+                    .append(name).append(" 角色资产板：16:9 横版单张四格纯图板（面部特写 + 无脸正面 / 90°侧面 / 背面全身，")
+                    .append("全图共 4 格，不设独立大图、不得出现第 5 格），50mm 等效无畸变。")
+                    .append("\n【身份锚点】").append(identity)
+                    .append("\n【外观】").append(appearance)
+                    .append("\n【图面纪律】单一面部锚点：全图只允许一张可辨识的脸且必须落在面部特写格；")
+                    .append("其余三格无脸（无面部细节）、头部完整入画；三格全身完整到鞋（头顶至鞋）；")
+                    .append("除图底声纹波形与 ≤8 词英文音色速览标签外零文字。")
+                    .append("\n【风格 token】").append(token)
+                    .append("\n【负向约束】fifth panel, different face, duplicate front view, extra character, text watermark, mosaic, headless");
+            case AssetExtractor.KIND_SCENE -> sb
+                    .append(name).append(" 场景资产图：16:9 五宫格场景拼接图（左 2/3 室内无剖面高角全景 + ")
+                    .append("右 1/3 纵向四格：正面 / 背面 / 左侧 / 右侧，全图共 5 格，不多不少），50mm 等效无畸变，统一摄影参数。")
+                    .append("\n【空间锚点】").append(identity)
+                    .append("\n【外观】").append(appearance)
+                    .append("\n【画面纪律】纯场景无人空镜，禁止人物 / 人影 / 动物入画；固定物方位与数量跨图一致，不得增删移位。")
+                    .append("\n【风格 token】").append(token)
+                    .append("\n【负向约束】person, human silhouette, animal, extra panel, warped perspective, text watermark");
+            default -> sb
+                    .append(name).append(" 道具设定图（左上角标注：").append(name)
+                    .append("）：16:9 横版纯净单体静物图，全画幅仅此一件，45° 轻俯或水平平拍居中。")
+                    .append("\n【身份锚点】").append(identity)
+                    .append("\n【外观】").append(appearance)
+                    .append("\n【画面纪律】纯中性哑光单色背景；禁止人物、手、肢体、剪影、倒影中的手与手持展示；不拆分四宫格。")
+                    .append("\n【风格 token】").append(token)
+                    .append("\n【负向约束】human hand, person, silhouette, duplicate view, fifth panel, text watermark");
+        }
+        return sb.toString();
+    }
+
+    private String defaultAppearance(String kind, String name) {
+        return switch (kind) {
+            case AssetExtractor.KIND_CHARACTER ->
+                    "在身份锚点基础上补全年龄感、体态与肤色；锚点里的发型 / 服装 / 瞳色不得改动";
+            case AssetExtractor.KIND_SCENE ->
+                    "空间尺度与材质按空间锚点还原；固定物方位、数量与光线方向不得增删移位";
+            default -> "尺寸参考人物手掌，保证跨镜头一致；材质、配色与磨损见身份锚点";
+        };
+    }
+
+    /** 风格 token：优先复用后端 style_tokens.json（与视频提示词润化同一套风格库） */
+    public String styleToken(String style) {
+        JsonNode styles = loadStyleTokens();
+        String want = style == null ? "" : style.trim();
+        if (!want.isEmpty()) {
+            for (JsonNode s : styles) {
+                String label = s.path("label").asText("");
+                if (!label.isEmpty() && (want.contains(label) || label.contains(want))) {
+                    return s.path("styleToken").asText("");
+                }
+            }
+            String keyword = want.contains("水墨") ? "chinese-ink"
+                    : (want.contains("3D") || want.contains("三维")) ? "3d-anime"
+                    : (want.contains("2D") || want.contains("动漫") || want.contains("漫画")) ? "2d-anime"
+                    : want.contains("赛博") ? "cyberpunk"
+                    : want.contains("武侠") ? "wuxia-epic" : "";
+            if (!keyword.isEmpty()) {
+                for (JsonNode s : styles) {
+                    if (keyword.equals(s.path("id").asText())) return s.path("styleToken").asText("");
+                }
+            }
+        }
+        for (JsonNode s : styles) {
+            if ("cinematic-real".equals(s.path("id").asText())) return s.path("styleToken").asText("");
+        }
+        return "写实电影质感，真实材质纹理，物理光影，自然磨损，不出现 CG 感与塑料感";
+    }
+
+    /**
+     * 画风库（style_tokens.json 的 8 种风格）：[{id,label,styleToken,scenes}]。
+     * 画布新建/生成前的风格选择、以及参考图提取风格时的候选，都读这一份。
+     */
+    public List<Map<String, Object>> styleCatalog() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (JsonNode s : loadStyleTokens()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", s.path("id").asText(""));
+            m.put("label", s.path("label").asText(""));
+            m.put("token", s.path("styleToken").asText(""));
+            m.put("scenes", objectMapper.convertValue(s.path("scenes"), List.class));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** 按 id 或 label 取风格条目（找不到返回 null）。 */
+    public Map<String, Object> styleById(String idOrLabel) {
+        String want = idOrLabel == null ? "" : idOrLabel.trim();
+        if (want.isEmpty()) return null;
+        for (Map<String, Object> s : styleCatalog()) {
+            String id = str(s.get("id"));
+            String label = str(s.get("label"));
+            if (want.equals(id) || want.equals(label) || label.contains(want) || want.contains(label)) return s;
+        }
+        return null;
+    }
+
+    private JsonNode loadStyleTokens() {
+        JsonNode cached = styleTokens;
+        if (cached != null) return cached;
+        try (InputStream is = getClass().getResourceAsStream("/style_tokens.json")) {
+            if (is != null) {
+                cached = objectMapper.readTree(is).path("styles");
+                if (cached.isArray()) {
+                    styleTokens = cached;
+                    return cached;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[asset-ledger] style_tokens.json 读取失败: {}", e.getMessage());
+        }
+        return objectMapper.createArrayNode();
+    }
+
+    // ==================== 工具 ====================
+
+    public List<Map<String, Object>> asMaps(Map<String, Object> cast, String key) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        Object o = cast == null ? null : cast.get(key);
+        if (o instanceof List<?> l) {
+            for (Object x : l) if (x instanceof Map<?, ?> m) {
+                Map<String, Object> copy = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> e : m.entrySet()) copy.put(String.valueOf(e.getKey()), e.getValue());
+                out.add(copy);
+            }
+        }
+        return out;
+    }
+
+    /** 场景名判重：包含关系，或最长公共子串 ≥3（「雨夜旧书店」≈「旧书店内阅读区」）。 */
+    private static boolean overlapsAny(String name, List<String> names) {
+        for (String n : names) {
+            if (n.isBlank()) continue;
+            if (n.contains(name) || name.contains(n)) return true;
+            if (commonRun(name, n) >= 3) return true;
+        }
+        return false;
+    }
+
+    private static int commonRun(String a, String b) {
+        int best = 0;
+        for (int i = 0; i < a.length(); i++) {
+            for (int j = 0; j < b.length(); j++) {
+                int k = 0;
+                while (i + k < a.length() && j + k < b.length() && a.charAt(i + k) == b.charAt(j + k)) k++;
+                best = Math.max(best, k);
+            }
+        }
+        return best;
+    }
+
+    private Map<String, Object> findByName(List<Map<String, Object>> list, String name) {
+        for (Map<String, Object> m : list) if (name.equals(str(m.get("name")))) return m;
+        return null;
+    }
+
+    private static String joinNonBlank(String a, String b) {
+        String x = a == null ? "" : a.trim();
+        String y = b == null ? "" : b.trim();
+        if (x.isEmpty()) return y;
+        if (y.isEmpty()) return x;
+        return x + "；" + y;
+    }
+
+    private static String str(Object o) {
+        return o == null ? "" : String.valueOf(o);
+    }
+}

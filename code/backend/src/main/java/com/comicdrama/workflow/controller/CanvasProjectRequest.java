@@ -19,6 +19,8 @@ public class CanvasProjectRequest {
     private Long linkedProjectId;
     /** 复刻导入：内联 structure 对象（前端解析上传的 structure.json 后直接传） */
     private Map<String, Object> structure;
+    /** 防覆盖守卫：true 时允许空图覆盖非空画布（PUT /{id} 用） */
+    private Boolean force;
     /** 复刻导入：structure.json 原文字符串 */
     private String structureJson;
     /** 复刻导入：structure.json 的本地绝对路径 */
@@ -51,6 +53,9 @@ public class CanvasProjectRequest {
 
     public Map<String, Object> getStructure() { return structure; }
     public void setStructure(Map<String, Object> structure) { this.structure = structure; }
+
+    public Boolean getForce() { return force; }
+    public void setForce(Boolean force) { this.force = force; }
 
     public String getStructureJson() { return structureJson; }
     public void setStructureJson(String structureJson) { this.structureJson = structureJson; }

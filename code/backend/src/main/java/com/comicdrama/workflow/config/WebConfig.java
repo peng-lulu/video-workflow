@@ -66,6 +66,11 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addResourceHandler("/media/xing-image/**")
                 .addResourceLocations("file:" + xingImagePath + "/");
 
+        // 映射 /media/skills/**（Skill 中心产物：文本结果 / 运行记录归档）
+        String skillsPath = mediaDirs.getBase().resolve("skills").toAbsolutePath().toString();
+        registry.addResourceHandler("/media/skills/**")
+                .addResourceLocations("file:" + skillsPath + "/");
+
         // 映射 /media/openmotion/**（OpenMotion 模板出片成片）
         String openmotionPath = mediaDirs.getBase().resolve("openmotion").toAbsolutePath().toString();
         registry.addResourceHandler("/media/openmotion/**")

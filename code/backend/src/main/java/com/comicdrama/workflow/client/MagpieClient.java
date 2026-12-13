@@ -14,6 +14,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -42,6 +44,9 @@ public class MagpieClient {
     @Value("${magpie.video-model:teleai-maas/Xing-Video2.1}")
     private String defaultVideoModel;
 
+    @Value("${magpie.speech-model:minimax-code/MiniMax-Speech}")
+    private String defaultSpeechModel;
+
     @Value("${magpie.video-daily-limit:10}")
     private int videoDailyLimit;
 
@@ -54,6 +59,8 @@ public class MagpieClient {
     public void setImageModel(String m) { if (m != null && !m.isBlank()) defaultImageModel = m.trim(); }
     public String getVideoModel() { return defaultVideoModel; }
     public void setVideoModel(String m) { if (m != null && !m.isBlank()) defaultVideoModel = m.trim(); }
+    public String getSpeechModel() { return defaultSpeechModel; }
+    public void setSpeechModel(String m) { if (m != null && !m.isBlank()) defaultSpeechModel = m.trim(); }
 
     public MagpieClient(WebClient webClient, ObjectMapper objectMapper) {
         this.webClient = webClient;
@@ -93,6 +100,74 @@ public class MagpieClient {
                 });
     }
 
+    /**
+     * 视觉理解（多图 + 文本）：图片按顺序转 base64 data URL 塞进 OpenAI 兼容的 content 数组。
+     * 按 magpie.vision-chain 逐个模型试（subq/subq-savant-1.4 → auto/minimax-m3.1-flash → auto/glm-5.4），
+     * 第一个成功的即返回；全链失败才抛错，错误信息里带上每个模型的失败原因。
+     */
+    public String chatVision(List<Path> images, String prompt) {
+        List<String> chain = new ArrayList<>();
+        for (String m : visionChain.split(",")) if (!m.isBlank()) chain.add(m.trim());
+        if (chain.isEmpty()) chain.add(textModel);
+        List<String> errors = new ArrayList<>();
+        for (String model : chain) {
+            try {
+                return chatVision(images, prompt, model);
+            } catch (Exception e) {
+                errors.add(model + ": " + e.getMessage());
+                log.warn("[Magpie] vision 失败 model={} err={}", model, e.getMessage());
+            }
+        }
+        throw new RuntimeException("视觉链全部失败（" + errors + "）");
+    }
+
+    /** 视觉理解单模型版本：不降级，失败直接抛错 */
+    public String chatVision(List<Path> images, String prompt, String modelId) {
+        String model = (modelId == null || modelId.isBlank()) ? textModel : modelId;
+        List<Object> content = new ArrayList<>();
+        content.add(Map.of("type", "text", "text", prompt));
+        for (Path p : images) {
+            try {
+                String b64 = java.util.Base64.getEncoder().encodeToString(Files.readAllBytes(p));
+                content.add(Map.of("type", "image_url",
+                        "image_url", Map.of("url", "data:" + mimeOf(p) + ";base64," + b64)));
+            } catch (Exception e) {
+                throw new RuntimeException("读图失败 " + p.getFileName() + ": " + e.getMessage());
+            }
+        }
+        Map<String, Object> body = Map.of(
+                "model", model,
+                "messages", new Object[]{Map.of("role", "user", "content", content)},
+                // 推理型模型会先烧 reasoning token：给足预算，避免正文还没开始就 finish_reason=length
+                "max_tokens", 3000);
+        log.info("[Magpie] vision model={}, images={}, promptLen={}", model, images.size(), prompt.length());
+        String json = webClient.post().uri(baseUrl + "/v1/chat/completions")
+                .header("Content-Type", "application/json")
+                .bodyValue(body)
+                .retrieve().bodyToMono(String.class)
+                .timeout(Duration.ofSeconds(300))
+                .block();
+        try {
+            JsonNode n = objectMapper.readTree(json == null ? "{}" : json);
+            JsonNode c = n.path("choices").path(0).path("message").path("content");
+            if (c.isMissingNode() || c.isNull()) throw new RuntimeException("空响应: " + json);
+            return c.asText();
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new RuntimeException("magpie 视觉返回解析失败: " + e.getMessage());
+        }
+    }
+
+    /** 图片 MIME（data URL 前缀用） */
+    private static String mimeOf(Path p) {
+        String n = p.getFileName().toString().toLowerCase();
+        if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".webp")) return "image/webp";
+        if (n.endsWith(".gif")) return "image/gif";
+        return "image/jpeg";
+    }
+
     /** 文生图（t2i）：magpie 返回公网 url，这里下载落盘到 outputDir，返回 /media/xing-image/<文件名> */
     public Mono<String> generateImage(String prompt, String size, String modelId, String outputDir) {
         String m = (modelId == null || modelId.isBlank()) ? defaultImageModel : modelId;
@@ -117,6 +192,47 @@ public class MagpieClient {
                     log.info("[Magpie] image saved {}/{} ({} bytes)", outputDir, name, img.length);
                     return "/media/xing-image/" + name;
                 }).subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic()));
+    }
+
+    /**
+     * 语音模型 id 列表（/v1/models?kind=speech）。
+     *
+     * 默认 /v1/models 只列文本/图像/视频模型，语音模型要走 kind=speech 才看得到；
+     * 网关没有语音能力时返回空列表，由调用方决定回退策略。
+     */
+    public List<String> speechModelIds() {
+        String json = webClient.get().uri(baseUrl + "/v1/models?kind=speech")
+                .retrieve().bodyToMono(String.class)
+                .timeout(Duration.ofSeconds(20)).block();
+        List<String> ids = new ArrayList<>();
+        try {
+            JsonNode root = objectMapper.readTree(json == null ? "{}" : json);
+            JsonNode data = root.isArray() ? root : root.path("data");
+            for (JsonNode m : data) {
+                String id = m.path("id").asText("");
+                if (!id.isBlank()) ids.add(id);
+            }
+        } catch (Exception e) {
+            log.warn("[Magpie] 语音模型清单解析失败: {}", e.getMessage());
+        }
+        return ids;
+    }
+
+    /** 语音合成：/v1/audio/speech（OpenAI 兼容），返回音频字节（默认 mp3）。 */
+    public byte[] speech(String text, String voice, String modelId) {
+        String m = (modelId == null || modelId.isBlank()) ? defaultSpeechModel : modelId;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", m);
+        body.put("input", text);
+        if (voice != null && !voice.isBlank()) body.put("voice", voice.trim());
+        log.info("[Magpie] speech model={}, voice={}, textLen={}", m, voice, text.length());
+        byte[] audio = webClient.post().uri(baseUrl + "/v1/audio/speech")
+                .header("Content-Type", "application/json")
+                .bodyValue(body)
+                .retrieve().bodyToMono(byte[].class)
+                .timeout(Duration.ofSeconds(180)).block();
+        if (audio == null || audio.length == 0) throw new RuntimeException("magpie 语音合成返回空");
+        return audio;
     }
 
     /** 视频生成：提交 → 轮询 → 下载到 outputDir，返回本地文件路径。带每日次数限制。 */

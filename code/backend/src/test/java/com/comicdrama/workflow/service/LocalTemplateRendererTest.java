@@ -47,6 +47,8 @@ class LocalTemplateRendererTest {
         ReflectionTestUtils.setField(renderer, "frameRate", 5); // 测试用低帧率加速
         ReflectionTestUtils.setField(renderer, "virtualTimeBudgetMs", 10000);
         ReflectionTestUtils.setField(renderer, "staticVideoSeconds", 3);
+        // 非 Spring 环境 @Value 默认值不生效，必须显式给 Chrome 超时，否则 waitFor(0ms) 立即超时
+        ReflectionTestUtils.setField(renderer, "chromeTimeoutSeconds", 120);
 
         MediaDirs mediaDirs = new MediaDirs(
                 tempBase,

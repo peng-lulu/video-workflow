@@ -49,6 +49,51 @@ public class AiController {
     private final WebClient webClient = WebClient.builder()
             .codecs(c -> c.defaultCodecs().maxInMemorySize(10 * 1024 * 1024)).build();
 
+    /** 与 ProjectController / CanvasGraphService 同一路径：出片后实测时长用 */
+    private static final String FFPROBE = "D:/Program Files/ffmpeg-8.1.1-full_build-shared/bin/ffprobe.exe";
+
+    /** ffprobe 实测文件时长（秒）；文件不存在/探测失败返回 -1 */
+    private double probeDuration(Path file) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder(FFPROBE, "-v", "error",
+                    "-show_entries", "format=duration", "-of", "csv=p=0", file.toString());
+            Process p = pb.start();
+            String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+            p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS);
+            return Double.parseDouble(out);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** 单镜视频时长上限（秒）：固定档，只收敛不放大，不按模型能力动态改时长 */
+    public static final int MAX_VIDEO_SECONDS = 10;
+
+    /** 固定档收敛：最短 1s，最长 {@link #MAX_VIDEO_SECONDS} */
+    public static int clampVideoSeconds(int requested) {
+        return Math.max(1, Math.min(MAX_VIDEO_SECONDS, requested));
+    }
+
+    /** 时长收敛说明（前端提示用）：{requested,duration,maxSeconds,clamped,note?} */
+    public static Map<String, Object> videoDurationPlan(int requested) {
+        int duration = clampVideoSeconds(requested);
+        Map<String, Object> plan = new LinkedHashMap<>();
+        plan.put("requested", requested);
+        plan.put("duration", duration);
+        plan.put("maxSeconds", MAX_VIDEO_SECONDS);
+        plan.put("clamped", requested > MAX_VIDEO_SECONDS);
+        if (requested > MAX_VIDEO_SECONDS) {
+            plan.put("note", "本镜计划 " + requested + "s，超过单次上限 " + MAX_VIDEO_SECONDS
+                    + "s，已收敛到 " + duration + "s");
+        }
+        return plan;
+    }
+
+    /** 时长必须锁档的视频引擎：网页滑杆没锁上时会静默出默认时长，必须实测核验 */
+    private static boolean durationLocked(String model) {
+        return "doubao".equals(model) || "xing".equals(model) || "magpie".equals(model) || "seedance".equals(model);
+    }
+
     /** 根据 model 参数路由文本生成：doubao→豆包ego，qwen→千问ego，否则 Agnes（限流时自动降级千问） */
     private Mono<String> routeChat(String prompt, String model) {
         if (model != null && model.startsWith("magpie:")) {
@@ -146,6 +191,8 @@ public class AiController {
     /** 多参考图版：extraRefUrls = 角色卡等附加参考（在首帧之后）。 */
     private Mono<String> routeVideo(String prompt, String firstFrameUrl, String model, int durationSec,
                                     java.util.List<String> extraRefUrls) {
+        // 只写 "magpie" 时走网关默认视频模型（否则会落到「无匹配引擎」的分支）
+        if ("magpie".equals(model)) model = "magpie:" + magpieClient.getDefaultVideoModel();
         java.util.List<String> extras = new java.util.ArrayList<>();
         if (extraRefUrls != null) {
             for (String u : extraRefUrls) {
@@ -207,6 +254,18 @@ public class AiController {
         if (u.startsWith("/media/uploads/")) return mediaDirs.getUploads().resolve(u.substring("/media/uploads/".length())).toString();
         if (u.startsWith("/media/downloads/")) return mediaDirs.getDownloads().resolve(u.substring("/media/downloads/".length())).toString();
         if (u.startsWith("/media/merged/")) return mediaDirs.getMerged().resolve(u.substring("/media/merged/".length())).toString();
+        // 其余 /media/<子目录>/<文件>（xing-image / doubao-video / xing-video / qwen-video / replicate …）：
+        // 统一按 media 根目录解析。之前只认上面四个前缀，导致板图(xing-image)等参考图被静默丢弃。
+        if (u.startsWith("/media/")) {
+            String rest = u.substring("/media/".length());
+            int slash = rest.indexOf('/');
+            if (slash <= 0) return null;
+            String sub = rest.substring(0, slash);
+            String name = rest.substring(slash + 1);
+            if (sub.contains("..") || name.contains("..")) return null;
+            java.nio.file.Path p = mediaDirs.getBase().resolve(sub).resolve(name);
+            return java.nio.file.Files.exists(p) ? p.toString() : null;
+        }
         java.io.File f = new java.io.File(u);
         if (f.exists()) return f.getAbsolutePath();
         return null;
@@ -991,8 +1050,11 @@ public class AiController {
         }
         log.info("Generating video: model={}, promptLen={}, {}x{}, {}frames@{}fps, refImages={}",
                 model, prompt != null ? prompt.length() : 0, width, height, numFrames, frameRate, refImages.size());
-        int durationSec = (numFrames != null && frameRate != null && frameRate > 0)
+        int requestedSec = (numFrames != null && frameRate != null && frameRate > 0)
                 ? Math.round((float) numFrames / frameRate) : 5;
+        // 时长保持固定档：只做 ≤10s 的收敛（不按模型能力动态改档），超限不报错，回传 durationPlan 供前端提示
+        final int durationSec = clampVideoSeconds(requestedSec);
+        Map<String, Object> durationPlan = videoDurationPlan(requestedSec);
         Mono<String> videoMono = routeVideo(prompt, firstFrameUrl, model, durationSec, refImages);
         if (videoMono == null) {
             // Agnes 视频生成已关闭，仅保留豆包(doubao)与千问(qwen)两条视频引擎
@@ -1002,15 +1064,34 @@ public class AiController {
             )));
         }
         return videoMono
-                .map(url -> {
+                .flatMap(url -> {
+                    // 出片后实测文件时长：豆包/星辰的网页时长滑杆没锁上时会静默产出默认档，
+                    // 与声明时长误差 >1s 必须报错，不能把错误时长当成功返回。
+                    String local = resolveMediaToLocal(url);
+                    double actual = local != null ? probeDuration(Path.of(local)) : -1;
+                    if (durationLocked(model) && actual > 0 && Math.abs(actual - durationSec) > 1.0) {
+                        log.warn("[video] 时长与声明不符：声明 {}s，实测 {}s，url={}", durationSec, actual, url);
+                        return Mono.just(ResponseEntity.status(422).<Map<String, Object>>body(Map.of(
+                                "error", "视频时长与声明不符：声明 " + durationSec + "s，实测 "
+                                        + String.format("%.2f", actual) + "s（误差 > 1s），已拒绝入库",
+                                "url", url,
+                                "declaredDuration", durationSec,
+                                "actualDuration", Math.round(actual * 100) / 100.0)));
+                    }
+                    if (durationLocked(model) && actual <= 0) {
+                        log.warn("[video] ffprobe 取不到时长，无法核验声明 {}s：{}", durationSec, url);
+                    }
                     Map<String, Object> response = new HashMap<>();
                     response.put("url", url);
                     int frames = numFrames != null ? numFrames : 121;
                     int fps = frameRate != null ? frameRate : 24;
-                    response.put("duration", (double) frames / fps);
+                    response.put("duration", actual > 0 ? Math.round(actual * 100) / 100.0 : (double) frames / fps);
+                    response.put("declaredDuration", durationSec);
+                    if (actual > 0) response.put("actualDuration", Math.round(actual * 100) / 100.0);
                     response.put("numFrames", frames);
                     response.put("frameRate", fps);
-                    return ResponseEntity.ok(response);
+                    response.put("durationPlan", durationPlan);
+                    return Mono.just(ResponseEntity.ok(response));
                 })
                 .onErrorResume(error -> handleError(error));
     }

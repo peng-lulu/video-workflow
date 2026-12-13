@@ -29,6 +29,7 @@ public class ProjectController {
     private final ObjectMapper objectMapper;
     private final com.comicdrama.workflow.config.MediaConfig.MediaDirs mediaDirs;
     private final com.comicdrama.workflow.client.MagpieClient magpieClient;
+    private final com.comicdrama.workflow.service.FilmReviewService filmReviewService;
 
     /** 老李 director skill 的提示词目录（独立模式分镜生成用；不存在时用内置兜底提示） */
     private static final String DIRECTOR_SKILL = "D:/AgentDirs/.agents/skills/manju-laoli-skill/short-drama-director/SKILL.md";
@@ -309,6 +310,57 @@ public class ProjectController {
                 if (work != null) {
                     try { deleteRecursively(work); } catch (Exception ignored) {}
                 }
+            }
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    /**
+     * 审片评估（项目画布）：POST /api/projects/{id}/canvas/review
+     *
+     * 对 canvasData.timeline.renderedUrl 指向的成片做技术检测 + 视觉评分；body 可选 {url?}
+     * 直接指定成片（节点画布是独立实体，前端用 /api/canvas-projects/{id}/review）。
+     * 只调视觉理解，不生图/生视频，不消耗生图生视频额度。
+     */
+    @PostMapping("/{id}/canvas/review")
+    public ResponseEntity<Map<String, Object>> reviewCanvas(@PathVariable Long id,
+                                                            @RequestBody(required = false) Map<String, Object> req) {
+        return projectRepository.findById(id).map(project -> {
+            try {
+                JsonNode canvas = null;
+                String raw = project.getCanvasData();
+                if (raw != null && !raw.isBlank()) canvas = objectMapper.readTree(raw);
+                String url = req != null && req.get("url") != null ? String.valueOf(req.get("url")).trim() : "";
+                if (url.isEmpty() && canvas != null) url = canvas.path("timeline").path("renderedUrl").asText("");
+                if (url.isEmpty()) {
+                    return ResponseEntity.badRequest().body(Map.<String, Object>of("error",
+                            "该画布还没有成片地址：先拼接成片，或在 body 里传 url"));
+                }
+                Map<String, Object> context = new LinkedHashMap<>();
+                if (canvas != null) {
+                    context.put("expectedDuration", canvas.path("timeline").path("totalDuration").asDouble(0));
+                    context.put("clipCount", canvas.path("timeline").path("clipCount").asInt(canvas.path("clips").size()));
+                    List<String> prompts = new ArrayList<>();
+                    for (JsonNode c : canvas.path("clips")) {
+                        String p = c.path("prompt").asText("");
+                        if (!p.isBlank()) prompts.add(p);
+                        if (prompts.size() >= 12) break;
+                    }
+                    context.put("shotPrompts", prompts);
+                }
+                Map<String, Object> review = filmReviewService.review(url, context);
+                if (canvas instanceof ObjectNode canvasObj) {
+                    ObjectNode tl = canvasObj.with("timeline");
+                    tl.set("review", objectMapper.valueToTree(review));
+                    project.setCanvasData(objectMapper.writeValueAsString(canvasObj));
+                    project.setUpdatedAt(java.time.LocalDateTime.now());
+                    projectRepository.save(project);
+                }
+                Map<String, Object> resp = new LinkedHashMap<>();
+                resp.put("review", review);
+                return ResponseEntity.ok(resp);
+            } catch (Exception e) {
+                return ResponseEntity.internalServerError().body(Map.<String, Object>of(
+                        "error", "审片失败: " + e.getMessage()));
             }
         }).orElse(ResponseEntity.notFound().build());
     }

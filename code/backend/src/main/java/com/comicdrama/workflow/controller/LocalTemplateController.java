@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +24,9 @@ import java.util.Map;
  * 本地模板库端点（W1-phase3）。
  *
  *   GET  /api/templates/openmotion          → 返回 catalog.json 内容
- *   POST /api/video/localtemplate/render    → { templateId, texts } 异步出片
+ *   POST /api/video/localtemplate/render    → { templateId, texts, images, preview } 异步出片
+ *                                            images: 真图（本地路径 / /media/... / URL / data URL），
+ *                                            按顺序替换模板里的 __IMG_1__、__IMG_2__…
  *
  * 零 PAT 依赖：不调云端 MCP，本地 headless Chrome + ffmpeg 渲染。
  * 结构化错误：templateId/texts 缺失 → 400；必填字段缺失 → 400；
@@ -74,9 +77,17 @@ public class LocalTemplateController {
         if (rawTexts instanceof Map<?, ?> m) {
             m.forEach((k, v) -> texts.put(String.valueOf(k), v == null ? "" : String.valueOf(v)));
         }
+        // 真图：本地路径 / /media/... / http(s) URL / data:image base64，按顺序对应 __IMG_1__、__IMG_2__…
+        List<String> images = new ArrayList<>();
+        Object rawImages = request.get("images");
+        if (rawImages instanceof List<?> l) {
+            for (Object o : l) {
+                if (o != null && !String.valueOf(o).isBlank()) images.add(String.valueOf(o));
+            }
+        }
         // 预览模式：渲 3s 短样片（模板市场 hover 预览用），跳过必填字段校验（用 catalog 默认值）
         boolean preview = Boolean.TRUE.equals(request.get("preview"));
-        if (texts.isEmpty() && !preview) {
+        if (texts.isEmpty() && images.isEmpty() && !preview) {
             return Mono.just(ResponseEntity.badRequest()
                     .body(Map.of("error", "texts 不能为空")));
         }
@@ -110,7 +121,7 @@ public class LocalTemplateController {
         String taskId = taskService.createTask("localtemplate-render", 4);
         taskService.markRunning(taskId);
 
-        Mono.fromCallable(() -> renderer.render(templateId, texts, preview ? 3 : 0))
+        Mono.fromCallable(() -> renderer.render(templateId, texts, images, preview ? 3 : 0))
                 .subscribeOn(Schedulers.boundedElastic())
                 .doOnNext(result -> {
                     taskService.increment(taskId, "成片已生成", result);
