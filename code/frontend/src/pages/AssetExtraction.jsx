@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Sparkles, ChevronRight, Save, User, MapPin, Package, Upload, RefreshCw, Film, Music, FileText, Edit3, Check, X as XIcon, RotateCw, Eye, Link as LinkIcon, Trash2 } from 'lucide-react'
+import { Sparkles, ChevronRight, Save, User, MapPin, Package, Shirt, Upload, RefreshCw, Film, Music, FileText, Edit3, Check, X as XIcon, RotateCw, Eye, Link as LinkIcon, Trash2 } from 'lucide-react'
 import axios from 'axios'
 import Lightbox from '../components/Lightbox'
 import { useAiModel } from '../hooks/useAiModel'
@@ -11,6 +11,7 @@ const IMAGE_SIZE = {
   board: '768x1024',    // 3:4 身份板（与角色卡同比例，i2i 人物不会被横向拉伸）
   scene: '1024x576',    // 16:9 场景图（WORKFLOW.md 3a）
   prop: '1024x576',     // 16:9 道具三视图（WORKFLOW.md 4a）
+  costume: '1024x576',  // 16:9 服化道四格服装板（与道具同比例）
 }
 
 // AI 可能把数组字段返回为字符串，这里统一规范化为数组
@@ -57,7 +58,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
   //   characters: { [name]: { card: {url, prompt}, board: {url, prompt} } }
   //   scenes:     { [name]: { url, prompt } }
   //   props:      { [name]: { url, prompt } }
-  const [imageMap, setImageMap] = useState({ characters: {}, scenes: {}, props: {} })
+  const [imageMap, setImageMap] = useState({ characters: {}, scenes: {}, props: {}, costumes: {} })
   const [loading, setLoading] = useState(false)
   const [genLoading, setGenLoading] = useState({}) // { `${type}:${name}:${slot}`: true }
   const fileInputRefs = useRef({})
@@ -96,6 +97,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
           characters: Array.isArray(parsed?.characters) ? parsed.characters : [],
           scenes: Array.isArray(parsed?.scenes) ? parsed.scenes : [],
           props: Array.isArray(parsed?.props) ? parsed.props : [],
+          costumes: Array.isArray(parsed?.costumes) ? parsed.costumes : [],
           shotSequence: Array.isArray(parsed?.shotSequence) ? parsed.shotSequence : [],
           soundPlan: normalizeSoundPlan(parsed?.soundPlan),
         })
@@ -108,6 +110,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
           characters: normalizeCharacterMap(parsed?.characters),
           scenes: normalizeSingleMap(parsed?.scenes),
           props: normalizeSingleMap(parsed?.props),
+          costumes: normalizeSingleMap(parsed?.costumes),
         })
       } catch (e) { console.error('Failed to parse image data:', e) }
     }
@@ -198,12 +201,13 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
         characters: Array.isArray(data?.characters) ? data.characters : [],
         scenes: Array.isArray(data?.scenes) ? data.scenes : [],
         props: Array.isArray(data?.props) ? data.props : [],
+        costumes: Array.isArray(data?.costumes) ? data.costumes : [],
         shotSequence: Array.isArray(data?.shotSequence) ? data.shotSequence : [],
         soundPlan: normalizeSoundPlan(data?.soundPlan),
       }
 
       // 合并：保留原素材，新提取的追加到后面（模糊去重）
-      const existing = assetsData || { characters: [], scenes: [], props: [], shotSequence: [], soundPlan: null }
+      const existing = assetsData || { characters: [], scenes: [], props: [], costumes: [], shotSequence: [], soundPlan: null }
       
       // 模糊去重：名字包含关系或高度相似视为重复
       const isSimilarName = (a, b) => {
@@ -235,6 +239,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
         characters: mergeSmart(existing.characters, newAssets.characters),
         scenes: mergeSmart(existing.scenes, newAssets.scenes),
         props: mergeSmart(existing.props, newAssets.props),
+        costumes: mergeSmart(existing.costumes, newAssets.costumes),
         shotSequence: newAssets.shotSequence,  // 镜头序列用新的替换
         soundPlan: newAssets.soundPlan || existing.soundPlan,
       }
@@ -258,7 +263,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
         }
         return false
       }
-      for (const type of ['scenes', 'props']) {
+      for (const type of ['scenes', 'props', 'costumes']) {
         const entries = merged[type] || []
         const oldKeys = Object.keys(migratedImageMap[type] || {})
         for (const entry of entries) {
@@ -304,6 +309,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
           if (type === 'characters') return merged.characters?.find(c => c.name === name)
           if (type === 'scenes') return merged.scenes?.find(s => s.name === name)
           if (type === 'props') return merged.props?.find(p => p.name === name)
+          if (type === 'costumes') return merged.costumes?.find(p => p.name === name)
           return null
         }
         const refresh = (type, name, slot) => {
@@ -327,6 +333,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
         })
         ;(merged.scenes || []).forEach(s => refresh('scenes', s.name, null))
         ;(merged.props || []).forEach(p => refresh('props', p.name, null))
+        ;(merged.costumes || []).forEach(p => refresh('costumes', p.name, null))
         persistImageMap(next)
         return next
       })
@@ -522,8 +529,9 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     const chars = assets?.characters || []
     const scenes = assets?.scenes || []
     const props = assets?.props || []
+    const costumes = assets?.costumes || []
     const transformedChars = chars.filter(c => c.transformed && c.transformed !== '无' && typeof c.transformed === 'object')
-    const total = chars.length * 2 + transformedChars.length + scenes.length + props.length
+    const total = chars.length * 2 + transformedChars.length + scenes.length + props.length + costumes.length
     if (total === 0) return
     let done = 0
     setPipeline(p => ({ ...p, phase: '生成参考图', total, done: 0, current: '' }))
@@ -550,9 +558,11 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     const singles = [
       ...scenes.map(s => ['scenes', s.name, null, s]),
       ...props.map(p => ['props', p.name, null, p]),
+      ...costumes.map(p => ['costumes', p.name, null, p]),
     ]
+    const singleLabels = { scenes: '场景图', props: '道具图', costumes: '服化道图' }
     for (const [type, name, slot, item] of singles) {
-      setPipeline(p => ({ ...p, current: `${type === 'scenes' ? '场景图' : '道具图'}：${name}` }))
+      setPipeline(p => ({ ...p, current: `${singleLabels[type] || '素材图'}：${name}` }))
       await genImageFor(type, name, slot, item)
       done++; setPipeline(p => ({ ...p, done }))
     }
@@ -597,6 +607,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     }
     if (type === 'scenes') return buildScenePrompt(name, item)
     if (type === 'props') return buildPropPrompt(name, item)
+    if (type === 'costumes') return buildCostumePrompt(name, item)
     return ''
   }
 
@@ -855,6 +866,23 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     )
   }
 
+  // 服化道图 prompt：后端已返回可直接出图的四格服装板提示词（item.prompt），
+  // 优先直接使用；仅在缺失时用身份/外观字段兜底拼装。
+  const buildCostumePrompt = (name, cs) => {
+    if (!cs) return ''
+    if (!isEmpty(cs.prompt)) return cs.prompt
+    return lines(
+      (styleLineForSheet || '【画面类型】四格服装设定图，16:9横版构图，正面|侧面|背面服装三视图 + 细节特写水平排列'),
+      '【镜头】平视全身，干净棚拍',
+      `【服化道名称】${name}`,
+      lineIf('身份/所属', cs.identity),
+      lineIf('外观描述', cs.appearance),
+      '【四格布局】正面视图 | 侧面45度视图 | 背面视图 | 面料细节特写，四格均匀排列，背景统一。',
+      (styleLineForSheet ? '【风格】服化道的材质/造型/配色服从全局视觉风格。（服化道设定图专用，不继承场景镜头的背景/氛围设定）' : '【风格】电影级质感，超写实渲染，写实风格'),
+      '【背景】纯灰色影棚背景，均匀柔光，画面仅含服装本体，无环境元素、无人物、无文字。',
+    )
+  }
+
   // 文件选择
   const pickFile = (key) => {
     return new Promise((resolve) => {
@@ -910,6 +938,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
     if (type === 'characters') return assetsData?.characters?.find((c) => c.name === name)
     if (type === 'scenes') return assetsData?.scenes?.find((s) => s.name === name)
     if (type === 'props') return assetsData?.props?.find((p) => p.name === name)
+    if (type === 'costumes') return assetsData?.costumes?.find((p) => p.name === name)
     return null
   }
 
@@ -947,7 +976,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
             </>
           ) : (
             <div className="flex flex-col items-center justify-center text-text-muted">
-              {type === 'characters' ? <User className="w-10 h-10 mb-2" /> : type === 'scenes' ? <MapPin className="w-10 h-10 mb-2" /> : <Package className="w-10 h-10 mb-2" />}
+              {type === 'characters' ? <User className="w-10 h-10 mb-2" /> : type === 'scenes' ? <MapPin className="w-10 h-10 mb-2" /> : type === 'costumes' ? <Shirt className="w-10 h-10 mb-2" /> : <Package className="w-10 h-10 mb-2" />}
               <span className="text-xs">暂无图像</span>
             </div>
           )}
@@ -1074,6 +1103,13 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
           </button>
         </div>
 
+        {/* 音色描述（跨镜头一致性约束，voiceRef 为空时不显示） */}
+        {!isEmpty(ch.voiceRef) && (
+          <div className="px-4 py-1.5 text-[11px] text-text-secondary border-b border-border-default leading-relaxed">
+            🎙 音色：{ch.voiceRef}
+          </div>
+        )}
+
         {/* 双图/三图区域（有变形数据时显示第三张） */}
         <div className={`p-3 grid gap-3 ${c.transformed && c.transformed !== '无' && typeof c.transformed === 'object' ? 'grid-cols-3' : 'grid-cols-2'}`}>
           {renderImageSlot('characters', ch.name, 'card', ch, '角色卡')}
@@ -1184,6 +1220,38 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
           <Row k="持有" v={p.ownerRelation} />
           {/* 旧字段兼容 */}
           {p.description && <Paragraph k="描述（旧）" v={p.description} />}
+        </div>
+      </details>
+    </div>
+  )
+
+  // 服化道卡：单图 + 文字（结构与道具一致，配色用青色系）
+  const renderCostume = (cs, idx) => (
+    <div key={idx} className="rounded-xl bg-bg-surface border border-border-default overflow-hidden">
+      <div className="px-4 pt-4 pb-2 flex items-center justify-between border-b border-border-default">
+        <div className="flex items-center gap-2">
+          <Shirt className="w-4 h-4 text-[#14b8a6]" />
+          <h3 className="font-semibold text-text-primary">{cs.name}</h3>
+        </div>
+        <div className="flex items-center gap-1">
+          {cs.id && <span className="px-1.5 py-0.5 rounded bg-[#14b8a6]/15 text-[#14b8a6] text-[10px]">{cs.id}</span>}
+          <button onClick={() => deleteAsset('costumes', cs.name)}
+            className="p-1 rounded hover:bg-red-500/15 text-text-muted hover:text-red-500 transition-colors"
+            title="删除服化道">
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+      <div className="p-3">
+        {renderImageSlot('costumes', cs.name, 'costume', cs, '服化道图')}
+      </div>
+      <details className="px-4 pb-3 text-xs">
+        <summary className="cursor-pointer text-text-secondary hover:text-text-primary py-1 select-none">查看服化道字段</summary>
+        <div className="mt-2 space-y-2">
+          <Row k="编号" v={cs.id} />
+          <Row k="身份" v={cs.identity} />
+          <Paragraph k="外观" v={cs.appearance} />
+          <Paragraph k="提示词" v={cs.prompt} />
         </div>
       </details>
     </div>
@@ -1318,7 +1386,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
               {assetsData && (
                 <div className="p-4 rounded-xl bg-bg-surface border border-border-default mb-3">
                   <button onClick={async () => {
-                    if (!window.confirm('重新生成全部参考图？将按顺序覆盖现有图片（角色卡→身份板→场景/道具），耗时较长。')) return
+                    if (!window.confirm('重新生成全部参考图？将按顺序覆盖现有图片（角色卡→身份板→场景/道具/服化道），耗时较长。')) return
                     setPipeline({ active: true, phase: '生成参考图', done: 0, total: 0, current: '' })
                     try { await generateAllFromAssets(assetsData) } catch (e) { alert('生成失败：' + (e.message || '')) } finally { setPipeline({ active: false }) }
                   }}
@@ -1335,6 +1403,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
                     <Stat k="角色卡" v={assetsData.characters?.length || 0} color="text-primary" />
                     <Stat k="场景卡" v={assetsData.scenes?.length || 0} color="text-[#8b5cf6]" />
                     <Stat k="道具卡" v={assetsData.props?.length || 0} color="text-[#ec4899]" />
+                    <Stat k="服化道" v={assetsData.costumes?.length || 0} color="text-[#14b8a6]" />
                     <Stat k="镜头序列" v={assetsData.shotSequence?.length || 0} color="text-text-primary" />
                   </div>
                 </div>
@@ -1373,7 +1442,7 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
               <div className="p-16 rounded-xl bg-bg-surface border border-border-default text-center">
                 <Sparkles className="w-16 h-16 text-text-muted mx-auto mb-4" />
                 <h3 className="text-lg font-semibold text-text-primary mb-2">点击「提取素材」开始</h3>
-                <p className="text-sm text-text-secondary">AI 将按 WORKFLOW.md 规范提取角色/场景/道具/镜头/声音 5 类素材</p>
+                <p className="text-sm text-text-secondary">AI 将按 WORKFLOW.md 规范提取角色/场景/道具/服化道/镜头/声音素材</p>
               </div>
             ) : (
               <>
@@ -1454,6 +1523,20 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
                   </section>
                 )}
 
+                {assetsData.costumes && assetsData.costumes.length > 0 && (
+                  <section>
+                    <div className="flex items-center justify-between mb-3">
+                      <h2 className="text-base font-semibold text-text-primary flex items-center gap-2">
+                        <Shirt className="w-4 h-4 text-[#14b8a6]" />服化道素材卡
+                        <span className="text-xs text-text-muted font-normal">({assetsData.costumes.length})</span>
+                      </h2>
+                    </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      {assetsData.costumes.map((cs, i) => renderCostume(cs, i))}
+                    </div>
+                  </section>
+                )}
+
                 {renderShotSequence()}
                 {renderSoundPlan()}
 
@@ -1484,6 +1567,11 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
                     if (assetsData?.props) {
                       assetsData.props.forEach(p => {
                         if (!imageMap.props?.[p.name]?.url) missing.push(`道具「${p.name}」`)
+                      })
+                    }
+                    if (assetsData?.costumes) {
+                      assetsData.costumes.forEach(p => {
+                        if (!imageMap.costumes?.[p.name]?.url) missing.push(`服化道「${p.name}」`)
                       })
                     }
                     if (missing.length > 0) {
