@@ -43,6 +43,8 @@ public class AiController {
     private final TaskProgressService taskService;
     private final CinematicKnowledgeBase knowledgeBase;
     private final PromptTemplateService promptTemplateService;
+    /** 服化道（P1-1）：AI 返回的 costumes 原始条目要转成台账条目（id/identity/prompt）才能给前端用 */
+    private final com.comicdrama.workflow.service.AssetLedgerService assetLedgerService;
     private final ObjectMapper objectMapper;
     private final com.comicdrama.workflow.config.MediaConfig.MediaDirs mediaDirs;
 
@@ -396,11 +398,38 @@ public class AiController {
                     log.info("AI extractAssets raw response (first 2000 chars): {}", 
                             content != null && content.length() > 2000 ? content.substring(0, 2000) + "..." : content);
                     String cleaned = cleanJsonString(content);
+                    // 服化道（P1-1）：AI 的 costumes 是「服装资产」schema（type/silhouette/…/wearer），
+                    // 前端要的是台账 schema（id/identity/prompt）。在这里就地转换，前端无需感知差异。
+                    cleaned = normalizeCostumesInJson(cleaned, style);
                     Map<String, Object> response = new HashMap<>();
                     response.put("content", cleaned);
                     return ResponseEntity.ok(response);
                 })
                 .onErrorResume(error -> handleError(error));
+    }
+
+    /**
+     * 把 AI 返回 JSON 里的 costumes（服装资产 schema）就地转成台账 schema（id/identity/prompt/cardUrl/locked）。
+     * 解析失败时原样返回，绝不让服化道转换把整个提取结果搞挂。
+     */
+    private String normalizeCostumesInJson(String cleaned, String style) {
+        if (cleaned == null || cleaned.isBlank()) return cleaned;
+        try {
+            JsonNode root = objectMapper.readTree(cleaned);
+            JsonNode costumes = root.get("costumes");
+            if (root.isObject() && costumes != null && costumes.isArray() && costumes.size() > 0) {
+                List<Map<String, Object>> normalized =
+                        assetLedgerService.normalizeAiCostumes(costumes, style);
+                if (!normalized.isEmpty()) {
+                    ((com.fasterxml.jackson.databind.node.ObjectNode) root)
+                            .set("costumes", objectMapper.valueToTree(normalized));
+                    return objectMapper.writeValueAsString(root);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[asset-extract] costumes 台账化失败，保留原始结构: {}", e.getMessage());
+        }
+        return cleaned;
     }
 
     /**

@@ -300,6 +300,48 @@ public class AssetLedgerService {
         return sb.toString();
     }
 
+    /**
+     * AI 提取返回的 costumes 原始条目（name/type/silhouette/primaryColor/material/pattern/accessorySet/wearer）
+     * → 台账条目（id/identity/appearance/prompt/cardUrl/locked）。
+     * 前端只管展示与出图，不需要知道两套 schema 的差别。
+     */
+    public List<Map<String, Object>> normalizeAiCostumes(Object raw, String style) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (!(raw instanceof List<?> list)) return out;
+        String token = styleToken(style);
+        int seq = 0;
+        for (Object o : list) {
+            if (!(o instanceof Map<?, ?> m)) continue;
+            String name = str(m.get("name")).trim();
+            if (name.isEmpty() || "null".equals(name)) continue;
+            seq++;
+            List<String> parts = new ArrayList<>();
+            String type = str(m.get("type")).trim();
+            if (!type.isEmpty() && !"null".equals(type)) parts.add("「" + type + "」");
+            String silhouette = str(m.get("silhouette")).trim();
+            if (!silhouette.isEmpty() && !"null".equals(silhouette)) parts.add(silhouette);
+            String primaryColor = str(m.get("primaryColor")).trim();
+            if (!primaryColor.isEmpty() && !"null".equals(primaryColor)) parts.add("主色 " + primaryColor);
+            String material = str(m.get("material")).trim();
+            if (!material.isEmpty() && !"null".equals(material)) parts.add("材质：" + material);
+            String pattern = str(m.get("pattern")).trim();
+            if (!pattern.isEmpty() && !"null".equals(pattern) && !"无".equals(pattern)) parts.add("纹样：" + pattern);
+            String accessorySet = str(m.get("accessorySet")).trim();
+            if (!accessorySet.isEmpty() && !"null".equals(accessorySet) && !"无".equals(accessorySet))
+                parts.add("配饰：" + accessorySet);
+            String wearer = str(m.get("wearer")).trim();
+            if (!wearer.isEmpty() && !"null".equals(wearer)) parts.add("穿着者：" + wearer);
+            if (parts.isEmpty()) parts.add("（原文未描述服装细节，按名称最小推导）");
+
+            Map<String, Object> it = newItem("CS", seq, name, String.join("；", parts), "", "");
+            if (!wearer.isEmpty() && !"null".equals(wearer)) it.put("wearer", wearer);
+            it.put("appearance", defaultAppearance(AssetExtractor.KIND_COSTUME, name));
+            it.put("prompt", buildAssetPrompt(AssetExtractor.KIND_COSTUME, it, token));
+            out.add(it);
+        }
+        return out;
+    }
+
     private String defaultAppearance(String kind, String name) {
         return switch (kind) {
             case AssetExtractor.KIND_CHARACTER ->

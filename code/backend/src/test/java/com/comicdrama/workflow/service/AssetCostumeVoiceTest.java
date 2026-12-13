@@ -112,6 +112,39 @@ class AssetCostumeVoiceTest {
                 "voiceRef 应含清冷，实际：" + chen.get("voiceRef"));
     }
 
+    /** AI 返回的 costumes 是服装资产 schema，要能转成前端用的台账 schema */
+    @Test
+    void normalizeAiCostumes_shouldMapAssetSchemaToLedgerSchema() {
+        AssetLedgerService svc = new AssetLedgerService(new ObjectMapper());
+        List<Map<String, Object>> raw = List.of(
+                Map.of("name", "玄色劲装", "type", "剧装", "silhouette", "交领右衽收腰长身版型",
+                        "primaryColor", "玄色", "material", "黑缎暗纹", "pattern", "胸前金线云纹",
+                        "accessorySet", "银色细腰带,铜铃挂饰", "wearer", "陈默"),
+                Map.of("name", "白大褂", "type", "职业装", "silhouette", "直筒过膝版型",
+                        "primaryColor", "本白", "material", "挺括棉布", "pattern", "无",
+                        "accessorySet", "工牌挂绳", "wearer", "林小满"));
+
+        List<Map<String, Object>> out = svc.normalizeAiCostumes(raw, "电影感");
+
+        assertEquals(2, out.size());
+        Map<String, Object> first = out.get(0);
+        assertEquals("CS01", first.get("id"));
+        assertEquals("玄色劲装", first.get("name"));
+        assertTrue(String.valueOf(first.get("identity")).contains("黑缎暗纹"), "identity 应带材质，实际：" + first.get("identity"));
+        assertTrue(String.valueOf(first.get("identity")).contains("穿着者：陈默"), "identity 应带穿着者，实际：" + first.get("identity"));
+        assertEquals("陈默", first.get("wearer"));
+        assertTrue(String.valueOf(first.get("prompt")).contains("服化道设定图"), "应生成服化道提示词");
+        assertEquals("CS02", out.get(1).get("id"));
+    }
+
+    @Test
+    void normalizeAiCostumes_shouldIgnoreEmptyAndNonListInput() {
+        AssetLedgerService svc = new AssetLedgerService(new ObjectMapper());
+        assertTrue(svc.normalizeAiCostumes(null, null).isEmpty());
+        assertTrue(svc.normalizeAiCostumes("不是数组", null).isEmpty());
+        assertTrue(svc.normalizeAiCostumes(List.of(Map.of("name", "")), null).isEmpty());
+    }
+
     @Test
     void ledger_costumePrompt_shouldBeCostumeBoardNotPropShot() {
         AssetLedgerService svc = new AssetLedgerService(new ObjectMapper());

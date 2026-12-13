@@ -618,7 +618,7 @@ public class AgnesClient {
                 - 原文未写=根据角色身份/性格/时代背景合理补全，直接输出最终值，不标注"推断"
 
                 【JSON 结构】
-                {"characters":[...],"scenes":[...],"props":[...],"shotSequence":[...],"soundPlan":{}}
+                {"characters":[...],"scenes":[...],"props":[...],"costumes":[...],"shotSequence":[...],"soundPlan":{}}
 
                 【一、characters 每角色 20 字段，逐一填写≥最低字数】
                 name(原文最正式名≥1字), characterType(人形/兽类/灵体/魔物/其他), role(主角/配角/反派),
@@ -646,18 +646,27 @@ public class AgnesClient {
                 【三、props 每道具 8 字段 · 仅提取推动剧情的关键物件】
                 提取标准（必须同时满足）：①角色主动持握/使用/交接的物件，或反复出现/有身份象征意义的物件（武器/暗器/信物/文书/钥匙/毒药/载具） ②对剧情转折有推动作用或反复出现。G2去重后再输出。
                 载具说明：豪车/座驾/船/轿等交通工具，若在剧情中反复出现或象征角色身份（如反派的豪车），作为道具提取（type=载具）；其【内部空间】另在scenes中作为场景提取，二者不冲突。
-                G7 穿戴物铁则（绝对排除）：凡是角色穿在身上/戴在身上/踩在脚下的物品（高跟鞋/靴子/鞋/帽子/首饰/耳环/项链/戒指/手表/腰带/发簪/服装/披风/眼镜/手套），无论剧情中多重要（哪怕碾手指、挡刀、下毒），一律不作为props提取。它们的视觉描述已归入characters的costume/footwear/accessory/hairAccessory字段，剧情作用通过shotSequence体现。违反此条=输出无效。
+                G7 穿戴物铁则（绝对排除 props）：凡是角色穿在身上/戴在身上/踩在脚下的物品（高跟鞋/靴子/鞋/帽子/首饰/耳环/项链/戒指/手表/腰带/发簪/服装/披风/眼镜/手套），无论剧情中多重要（哪怕碾手指、挡刀、下毒），一律不作为props提取。角色「这个人怎么穿」的细节归 characters 的 costume/footwear/accessory/hairAccessory 字段；「这一套衣服本身」作为可复用美术资产归 costumes 数组（见第六节）。剧情作用通过shotSequence体现。违反「穿戴物进 props」=输出无效。
                 name(G2去重后唯一名), type(武器/信物/文书/暗器/机关/毒物/钥匙/载具), shape("三尺修长剑身"≥6字),
                 material("寒铁""紫檀"≥2字), colorScheme("黑铁色暗红剑柄"≥3字),
                 pattern("剑身根部刻血色符文""无纹理"≥2字),
                 signatureDetail(道具自身特征≥6字), ownerRelation("影刃持于袖中"≥4字)
 
-                【四、shotSequence 每镜 6 字段】
+                【四、costumes 每套服装 8 字段 · 可复用的成套美术资产】
+                定义：costumes 是「这套衣服本身」，独立于穿它的人，用于单独出服装设定板并被多角色/多场次复用。
+                与 characters 的 costume 字段不冲突：characters 描述「这个人怎么穿」（贴合这个人的体态与气质），costumes 描述「这套衣服的版型与工艺」。
+                只在两种情况下输出：①该套装扮在剧情中反复出现或跨场次复用 ②该套装扮有身份/权力象征意义（官服/铠甲/大婚礼服/囚服/工装）。
+                name(整套服装的辨识名≥2字，如"玄色劲装""白大褂" 不用人名), type(剧装/官服/铠甲/日常/职业装/礼服/囚服/工装),
+                silhouette("交领右衽收腰长身版型"≥6字 版型轮廓), primaryColor("玄色"≥2字),
+                material("黑缎暗纹，袖口起绒"≥4字), pattern("胸前金线云纹，袖口单线暗纹"≥4字),
+                accessorySet("银色细腰带,铜铃挂饰,护腕"≥2字 逗号分隔，无则"无"), wearer("陈默"或"陈默,林小满" 对应 characters.name，多人用逗号)
+
+                【五、shotSequence 每镜 6 字段】
                 frameId(1,2,3...), storyBeat("开场建境""高潮爆发"≥2字),
                 shotSize(远景/中景/近景/特写), cameraAngle(平视/俯拍/仰拍/过肩),
                 coreAction(视觉动作+情绪≥8字), note(导演意图≥4字)
 
-                【五、soundPlan 5 字段】
+                【六、soundPlan 5 字段】
                 ambient(环境音/分隔≥8字), actionFx(动作音/分隔≥6字),
                 dialogueNote(对白要点≥8字), musicMood(紧张/悲壮/悬疑/凄美),
                 musicStyle("古风弦乐交织""钢琴留白"≥6字)
@@ -672,6 +681,7 @@ public class AgnesClient {
                 [G12] 是否去掉了叙事视角词？
                 [G1] 场景 layout/coreElements/ambient 中是否完全无人物出现？道具是否归于 props 而非 coreElements？
                 [G7] props中是否混入了穿戴物（鞋/帽/首饰/手表/腰带/服装）？如有必须删除，无论剧情中多重要。
+                [costumes] 反复出现或有身份象征意义的整套装扮是否都进了 costumes 数组？wearer 是否对应 characters 里真实存在的 name？
                 [] 所有字段是否≥最小字数？是否有空字符串？
 
                 只输出 JSON 对象，不输出任何解释文字或 markdown 包裹。
