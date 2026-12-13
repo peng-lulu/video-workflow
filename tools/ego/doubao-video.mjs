@@ -17,18 +17,23 @@ import { join } from "node:path";
 
 const HERE = "D:/Knowlege/Knowlege/video-generate/06-平台项目/video-workflow/tools/ego";
 
-// scratch 清理：ego 每次调用会遗留 HeadlessChrome 临时 profile（不自动删），
-// 此处清掉 2 小时以上的旧目录，防止 scratch 无限膨胀（不碰本次运行的新 profile）
-try {
-  const _fs = await import("node:fs");
-  const _dir = "C:/Users/16422/.config/alma/scratch";
-  const _now = Date.now();
-  for (const _name of _fs.readdirSync(_dir)) {
-    if (!_name.startsWith("HeadlessChrome")) continue;
-    const _p = _dir + "/" + _name;
-    try { if (_now - _fs.statSync(_p).mtimeMs > 2 * 3600e3) _fs.rmSync(_p, { recursive: true, force: true }); } catch (e) {}
-  }
-} catch (e) {}
+// scratch 清理：ego/Chromium 每次调用会遗留临时 profile（不自动删），
+// 清掉 30 分钟以上的旧目录（scoped_dir/HeadlessChrome/tmp/tomcat/ltr_test/openmotion/cdp 等），
+// 防止 scratch 无限膨胀（不碰本次运行的新 profile）。启动与结束各跑一次。
+async function cleanupScratch() {
+  try {
+    const _fs = await import("node:fs");
+    const _dir = "C:/Users/16422/.config/alma/scratch";
+    const _now = Date.now();
+    const _pat = /^(scoped_dir|HeadlessChrome|tmp\.|tomcat-docbase|tomcat\.|ltr_test|openmotion-media-test|om-cdp|cp_|cdp-chrome|chrome_chrome|chromecrx|chrome_url_fetcher)/;
+    for (const _name of _fs.readdirSync(_dir)) {
+      if (!_pat.test(_name)) continue;
+      const _p = _dir + "/" + _name;
+      try { if (_now - _fs.statSync(_p).mtimeMs > 30 * 60e3) _fs.rmSync(_p, { recursive: true, force: true }); } catch (e) {}
+    }
+  } catch (e) {}
+}
+await cleanupScratch();
 const PROMPT_FILE = join(HERE, "_vid_prompt.txt");
 const REFS_FILE = join(HERE, "_vid_refs.txt");
 const OUTDIR_FILE = join(HERE, "_vid_outdir.txt");
@@ -111,64 +116,89 @@ try {
   if (!inVidMode) fail("未能进入视频生成模式");
   await page.waitForTimeout(1000);
 
-  // 设时长档：鼠标点开时长弹层 → 拖拽自定义滑杆轨道到 wantDur（4~15s）
-  try {
-    const durLabelBox = await page.evaluate(() => {
-      const els = [...document.querySelectorAll("span,div")].filter(e => e.offsetParent && /^(自动\s*·\s*)?\d+s$/.test((e.innerText || "").trim()) && e.children.length === 0);
-      if (!els.length) return null;
-      const r = els[els.length - 1].getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    });
-    const opened = durLabelBox != null;
-    if (opened) {
-      await page.mouse.click(durLabelBox.x, durLabelBox.y);
-      await page.waitForTimeout(1200);
-      // 时长滑杆是自定义 span 轨道（非 input[type=range]）：4s..15s 映射轨道 x 区间，用鼠标拖拽
-      const track = await page.evaluate(() => {
-        const els = [...document.querySelectorAll('[role=slider],[class*="slider"],[class*="Slider"]')]
-          .filter(e => e.offsetParent && e.getBoundingClientRect().width > 100);
-        if (!els.length) return null;
-        const r = els[0].getBoundingClientRect();
-        return { x: r.x, y: r.y + r.height / 2, w: r.width };
-      });
-      if (track) {
-        const targetX = track.x + ((Math.max(4, Math.min(15, wantDur)) - 4) / 11) * track.w;
-        await page.mouse.move(track.x + track.w / 2, track.y);
-        await page.mouse.down();
-        await page.mouse.move(targetX, track.y, { steps: 12 });
-        await page.mouse.up();
-        console.error("[ego-doubao-vid] 时长轨道拖拽 -> " + wantDur + "s (x=" + Math.round(targetX) + "/" + Math.round(track.x + track.w) + ")");
-      } else {
-        console.error("[ego-doubao-vid] 未找到时长滑杆轨道");
-      }
-      await page.waitForTimeout(1000);
-      const shown = await page.evaluate(() => {
-        for (const el of document.querySelectorAll("span,div")) {
-          const t = (el.innerText || "").trim();
-          if (el.offsetParent && /^\d+s$/.test(t) && el.children.length === 0) {
-            const r = el.getBoundingClientRect();
-            if (r.y < 620) return t; // 弹层顶部的当前值标签
-          }
-        }
-        return "";
-      });
-      console.error("[ego-doubao-vid] 弹层当前值: " + shown);
-      await page.keyboard.press("Escape").catch(() => {});
-      await page.waitForTimeout(800);
-      const label = await page.evaluate(() => {
-        for (const el of document.querySelectorAll("span,div")) {
-          const t = (el.innerText || "").trim();
-          if (el.offsetParent && /^(自动\s*·\s*)?\d+s$/.test(t) && el.children.length === 0) return t;
-        }
-        return "";
-      });
-      console.error("[ego-doubao-vid] 时长标签现为: " + label);
-    } else {
-      console.error("[ego-doubao-vid] 未找到时长选择器，保持默认");
+  // ===== 时长锁档（必须锁上；锁不上就失败退出，绝不静默用默认档）=====
+  // 豆包时长弹层实测结构：chip button「自动 · 10s」→ [data-slot=dropdown-menu-content]
+  //   → [data-slot=slider-track]（4s..15s 线性映射）+ [data-slot=slider-thumb] + 滑杆上方当前值标签。
+  // 旧实现按 role=slider / class*=slider 找轨道，但真实滑块只有 data-slot 属性 → 永远找不到，
+  // 静默沿用默认 10s（验收：声明 4s 实出 10.08s）。现在：等轨道出现、找不到重试、拖完回读必须等于目标。
+  const DUR_MIN = 4, DUR_MAX = 15;
+  const dparse = (t) => { const m = String(t || "").match(/(\d+)\s*s/); return m ? parseInt(m[1], 10) : NaN; };
+  // 菜单关闭后才是真正的 chip 文本（菜单开着时最后一条 Ns 是 15s 刻度）
+  const durChipText = () => page.evaluate(() => {
+    const els = [...document.querySelectorAll("span,div")].filter(e => e.offsetParent && e.children.length === 0 && /^(自动\s*·\s*)?\d+s$/.test((e.innerText || "").trim()));
+    return els.length ? (els[els.length - 1].innerText || "").trim() : "";
+  });
+  const durChipBox = () => page.evaluate(() => {
+    const els = [...document.querySelectorAll("span,div")].filter(e => e.offsetParent && e.children.length === 0 && /^(自动\s*·\s*)?\d+s$/.test((e.innerText || "").trim()));
+    const chip = els[els.length - 1];
+    if (!chip) return null;
+    let btn = chip;
+    while (btn && btn.tagName !== "BUTTON") btn = btn.parentElement;
+    const r = (btn || chip).getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  // 轨道几何 + 当前值标签（标签在滑杆上方、x 落在轨道范围内）
+  const durTrack = () => page.evaluate(() => {
+    const t = document.querySelector('[data-slot="slider-track"]');
+    if (!t || !t.offsetParent) return null;
+    const r = t.getBoundingClientRect();
+    const thumb = document.querySelector('[data-slot="slider-thumb"]');
+    const tr = thumb ? thumb.getBoundingClientRect() : null;
+    let label = "";
+    for (const e of document.querySelectorAll("div,span")) {
+      const s = (e.innerText || "").trim();
+      if (!e.offsetParent || e.children.length || !/^\d+s$/.test(s)) continue;
+      const r2 = e.getBoundingClientRect();
+      if (r2.y < r.y && r2.y > r.y - 40 && r2.x > r.x - 30 && r2.x < r.x + r.width) { label = s; break; }
     }
-  } catch (e) {
-    console.error("[ego-doubao-vid] 设置时长失败: " + (e && e.message ? e.message : e));
+    return { x: r.x, y: r.y + r.height / 2, w: r.width, thumbX: tr ? tr.x + tr.width / 2 : null, label };
+  });
+
+  // 打开时长弹层：轨道 5s 内没出现就关掉重开（最多 3 次），不静默放过
+  let durTrackInfo = null;
+  for (let attempt = 1; attempt <= 3 && !durTrackInfo; attempt++) {
+    const b = await durChipBox();
+    if (!b) fail("未找到时长选择器（chip「自动 · Ns」）");
+    await page.mouse.click(b.x, b.y);
+    for (let i = 0; i < 10 && !durTrackInfo; i++) {
+      await page.waitForTimeout(500);
+      durTrackInfo = await durTrack();
+    }
+    if (!durTrackInfo) {
+      console.error("[ego-doubao-vid] 时长滑杆轨道未出现（第 " + attempt + " 次），重试…");
+      await page.keyboard.press("Escape").catch(() => {});
+      await page.waitForTimeout(600);
+    }
   }
+  if (!durTrackInfo) fail("时长滑杆轨道未出现（已重试 3 次），无法锁定 " + wantDur + "s，拒绝用默认档出片");
+
+  // 拖拽锁档：先拖到 4s 再拖到目标（即使目标=当前值也会触发 change），最多 3 轮直到回读一致
+  const durX = (t, sec) => t.x + ((Math.max(DUR_MIN, Math.min(DUR_MAX, sec)) - DUR_MIN) / (DUR_MAX - DUR_MIN)) * t.w;
+  let lockedLabel = "";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const t = attempt === 1 ? durTrackInfo : await durTrack();
+    if (!t) fail("时长滑杆轨道在拖拽过程中消失");
+    const from = t.thumbX != null ? t.thumbX : durX(t, dparse(t.label) || 10);
+    await page.mouse.move(from, t.y);
+    await page.mouse.down();
+    await page.mouse.move(durX(t, DUR_MIN), t.y, { steps: 10 });
+    await page.mouse.move(durX(t, wantDur), t.y, { steps: 14 });
+    await page.mouse.up();
+    await page.waitForTimeout(700);
+    const now = await durTrack();
+    lockedLabel = now ? now.label : "";
+    console.error("[ego-doubao-vid] 时长拖拽第 " + attempt + " 次 -> " + (lockedLabel || "空") + "（目标 " + wantDur + "s）");
+    if (dparse(lockedLabel) === wantDur) break;
+    lockedLabel = "";
+  }
+  if (dparse(lockedLabel) !== wantDur) fail("时长锁定失败：目标 " + wantDur + "s，滑杆回读 " + (lockedLabel || "空"));
+
+  // 关闭弹层后再回读 chip：最终生效值也必须等于目标
+  await page.keyboard.press("Escape").catch(() => {});
+  await page.waitForTimeout(800);
+  const chipAfter = await durChipText();
+  console.error("[ego-doubao-vid] 时长 chip 现为: " + (chipAfter || "空"));
+  if (dparse(chipAfter) !== wantDur) fail("时长锁定未生效：目标 " + wantDur + "s，chip 显示 " + (chipAfter || "空"));
 
   // 上传参考图（图生视频 / 全能参考）
   if (refs.length > 0) {
@@ -276,7 +306,9 @@ try {
   writeFileSync(RESULT_FILE, file, "utf8");
   console.log(file);
   console.error("[ego-doubao-vid] 成功，视频 " + buf.length + " 字节 -> " + file);
+  await cleanupScratch();
   process.exit(0);
 } catch (e) {
+  await cleanupScratch();
   fail(e && e.message ? e.message : String(e));
 }

@@ -19,18 +19,23 @@ import { join } from "node:path";
 
 const HERE = "D:/Knowlege/Knowlege/video-generate/06-平台项目/video-workflow/tools/ego";
 
-// scratch 清理：ego 每次调用会遗留 HeadlessChrome 临时 profile（不自动删），
-// 此处清掉 2 小时以上的旧目录，防止 scratch 无限膨胀（不碰本次运行的新 profile）
-try {
-  const _fs = await import("node:fs");
-  const _dir = "C:/Users/16422/.config/alma/scratch";
-  const _now = Date.now();
-  for (const _name of _fs.readdirSync(_dir)) {
-    if (!_name.startsWith("HeadlessChrome")) continue;
-    const _p = _dir + "/" + _name;
-    try { if (_now - _fs.statSync(_p).mtimeMs > 2 * 3600e3) _fs.rmSync(_p, { recursive: true, force: true }); } catch (e) {}
-  }
-} catch (e) {}
+// scratch 清理：ego/Chromium 每次调用会遗留临时 profile（不自动删），
+// 清掉 30 分钟以上的旧目录（scoped_dir/HeadlessChrome/tmp/tomcat/ltr_test/openmotion/cdp 等），
+// 防止 scratch 无限膨胀（不碰本次运行的新 profile）。启动与结束各跑一次。
+async function cleanupScratch() {
+  try {
+    const _fs = await import("node:fs");
+    const _dir = "C:/Users/16422/.config/alma/scratch";
+    const _now = Date.now();
+    const _pat = /^(scoped_dir|HeadlessChrome|tmp\.|tomcat-docbase|tomcat\.|ltr_test|openmotion-media-test|om-cdp|cp_|cdp-chrome|chrome_chrome|chromecrx|chrome_url_fetcher)/;
+    for (const _name of _fs.readdirSync(_dir)) {
+      if (!_pat.test(_name)) continue;
+      const _p = _dir + "/" + _name;
+      try { if (_now - _fs.statSync(_p).mtimeMs > 30 * 60e3) _fs.rmSync(_p, { recursive: true, force: true }); } catch (e) {}
+    }
+  } catch (e) {}
+}
+await cleanupScratch();
 const PROMPT_FILE = join(HERE, "_img_prompt.txt");
 const REFS_FILE = join(HERE, "_img_refs.txt");
 const OUTDIR_FILE = join(HERE, "_img_outdir.txt");
@@ -209,6 +214,7 @@ try {
   console.log(saved[0]); // stdout 兜底：主图路径
   console.error("[ego-doubao-img] 成功，共 " + saved.length + " 张");
   try { await page.close(); } catch (e) {}
+  await cleanupScratch();
   process.exit(0);
 } catch (e) {
   try { await page.close(); } catch (ep) {}
