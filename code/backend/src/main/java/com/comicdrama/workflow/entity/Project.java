@@ -48,6 +48,14 @@ public class Project {
     @Column(name = "canvas_data", columnDefinition = "TEXT")
     private String canvasData;
 
+    /** 所属剧组（series.id）；为空 = 独立项目。 */
+    @Column(name = "series_id")
+    private Long seriesId;
+
+    /** 在剧组里的集数（1 起）；同一 series_id 下唯一由业务层保证。 */
+    @Column(name = "episode_no")
+    private Integer episodeNo;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -115,6 +123,12 @@ public class Project {
 
     public String getCanvasData() { return canvasData; }
     public void setCanvasData(String canvasData) { this.canvasData = canvasData; }
+
+    public Long getSeriesId() { return seriesId; }
+    public void setSeriesId(Long seriesId) { this.seriesId = seriesId; }
+
+    public Integer getEpisodeNo() { return episodeNo; }
+    public void setEpisodeNo(Integer episodeNo) { this.episodeNo = episodeNo; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

@@ -20,6 +20,8 @@ public class ProjectRequest {
     private String libraryData;
     private String requirementData;
     private String canvasData;
+    private Long seriesId;
+    private Integer episodeNo;
 
     public ProjectRequest() {}
 
@@ -58,4 +60,10 @@ public class ProjectRequest {
 
     public String getCanvasData() { return canvasData; }
     public void setCanvasData(String canvasData) { this.canvasData = canvasData; }
+
+    public Long getSeriesId() { return seriesId; }
+    public void setSeriesId(Long seriesId) { this.seriesId = seriesId; }
+
+    public Integer getEpisodeNo() { return episodeNo; }
+    public void setEpisodeNo(Integer episodeNo) { this.episodeNo = episodeNo; }
 }

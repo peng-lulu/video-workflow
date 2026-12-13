@@ -13,4 +13,9 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     List<Project> findByStatus(Project.ProjectStatus status);
     
     List<Project> findAllByOrderByUpdatedAtDesc();
+
+    /** 剧组下的全部集，按集数排序（多集管理）。 */
+    List<Project> findBySeriesIdOrderByEpisodeNoAsc(Long seriesId);
+
+    long countBySeriesId(Long seriesId);
 }

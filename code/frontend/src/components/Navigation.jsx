@@ -18,6 +18,7 @@ const LINES = {
     label: '项目线',
     entry: 'workspace',
     steps: [
+      { id: 'series', label: '剧组' },
       { id: 'requirement', label: '需求' },
       { id: 'story', label: '故事' },
       { id: 'asset', label: '素材' },

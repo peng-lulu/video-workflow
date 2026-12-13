@@ -53,21 +53,49 @@ export default function AssetLibrary({ currentProject, onNavigate, onSave }) {
   const batchProgress = useTaskProgress(batchTaskId, { interval: 1500 })
   const [lightbox, setLightbox] = useState({ isOpen: false, src: '', alt: '' })
   const [uploading, setUploading] = useState(false)
+  const [series, setSeries] = useState(null)      // 所属剧组：存在时资产库读写全剧库
+  const [syncMsg, setSyncMsg] = useState('')
 
-  // 恢复 project.libraryData（资产库与素材提取 assetsData 分离，避免互相覆盖）
+  // 恢复资产库：属于剧组时读全剧资产库（跨集共享），否则读 project.libraryData
   useEffect(() => {
-    if (currentProject?.id) {
-      setLibrary(normalizeAssetsData(currentProject.libraryData))
-    } else {
-      setLibrary(emptyLibrary())
+    let cancelled = false
+    const load = async () => {
+      if (!currentProject?.id) {
+        if (!cancelled) { setSeries(null); setLibrary(emptyLibrary()) }
+        return
+      }
+      if (currentProject.seriesId) {
+        try {
+          const res = await axios.get(`/api/series/${currentProject.seriesId}`, { timeout: 15000 })
+          if (cancelled) return
+          setSeries(res.data)
+          setLibrary(normalizeAssetsData(res.data.globalLibraryData))
+          return
+        } catch (e) {
+          console.warn('Load series library failed, fallback to project:', e)
+        }
+      }
+      if (!cancelled) {
+        setSeries(null)
+        setLibrary(normalizeAssetsData(currentProject.libraryData))
+      }
     }
-  }, [currentProject?.id])
+    load()
+    return () => { cancelled = true }
+  }, [currentProject?.id, currentProject?.seriesId])
 
-  // 落库
+  // 落库：剧组 → 全剧资产库；独立项目 → project.libraryData
   const persist = async (next) => {
     setLibrary(next)
     if (!currentProject) return
     try {
+      if (series) {
+        const res = await axios.put(`/api/series/${series.id}`, {
+          globalLibraryData: JSON.stringify(next),
+        }, { timeout: 30000 })
+        setSeries((s) => ({ ...s, ...res.data }))
+        return
+      }
       const res = await axios.put(`/api/projects/${currentProject.id}`, {
         ...currentProject,
         libraryData: JSON.stringify(next),
@@ -75,6 +103,17 @@ export default function AssetLibrary({ currentProject, onNavigate, onSave }) {
       if (onSave) onSave(res.data)
     } catch (e) {
       console.warn('Save library failed:', e)
+    }
+  }
+
+  // 全剧同步：全剧库合并进每一集（同 id/同名覆盖，各集独有资产保留）
+  const syncToEpisodes = async () => {
+    if (!series) return
+    try {
+      const res = await axios.post(`/api/series/${series.id}/sync`, {}, { timeout: 60000 })
+      setSyncMsg(`已同步 ${res.data.synced} 集，更新 ${res.data.changed} 集，全剧资产 ${res.data.assets} 项`)
+    } catch (e) {
+      setSyncMsg('同步失败：' + (e.response?.data?.error || e.message))
     }
   }
 
@@ -433,10 +472,22 @@ export default function AssetLibrary({ currentProject, onNavigate, onSave }) {
               </span>
             </h1>
             <p className="text-text-secondary text-sm">
-              统一管理角色 / 场景 / 道具，分镜图和视频生成时可引用同一资产保持一致性
+              {series
+                ? `全剧资产库《${series.name}》：角色 / 场景 / 道具 / 服装 / 音色跨集共享，改一处同步全剧`
+                : '统一管理角色 / 场景 / 道具，分镜图和视频生成时可引用同一资产保持一致性'}
             </p>
+            {series && (
+              <p className="text-xs text-text-muted mt-1">
+                {syncMsg || `当前编辑的是全剧资产库；保存即写回剧组，点「同步到全剧」推到各集。`}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2">
+            {series && (
+              <button onClick={syncToEpisodes} className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 bg-bg-surface border border-border-default text-text-secondary hover:text-text-primary" title="把全剧资产库合并进每一集（同 id/同名覆盖，各集独有资产保留）">
+                <RefreshCw className="w-4 h-4" />同步到全剧
+              </button>
+            )}
             <button onClick={() => setShowBatchModal(true)} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-text-inverse hover:scale-105 transition-transform" title="批量生成当前类型所有资产（Pavo 风格 X steps 进度）">
               <Rocket className="w-4 h-4" />批量生成
             </button>

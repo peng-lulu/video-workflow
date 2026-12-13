@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import Navigation, { subNavOfPage } from './components/Navigation';
 import Home from './pages/Home';
 import Workspace from './pages/Workspace';
+import Series from './pages/Series';
 import RequirementConfirmation from './pages/RequirementConfirmation';
 import StoryCreation from './pages/StoryCreation';
 import AssetExtraction from './pages/AssetExtraction';
@@ -59,6 +60,13 @@ function App() {
       case 'workspace':
         return (
           <Workspace
+            onNavigate={handleNavigate}
+            onSelectProject={handleSelectProject}
+          />
+        );
+      case 'series':
+        return (
+          <Series
             onNavigate={handleNavigate}
             onSelectProject={handleSelectProject}
           />

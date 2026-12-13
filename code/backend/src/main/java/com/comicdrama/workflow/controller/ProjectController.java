@@ -62,6 +62,8 @@ public class ProjectController {
         project.setLibraryData(req.getLibraryData());
         project.setRequirementData(req.getRequirementData());
         project.setCanvasData(req.getCanvasData());
+        project.setSeriesId(req.getSeriesId());
+        project.setEpisodeNo(req.getEpisodeNo());
         applyStatus(project, req.getStatus());
         return ResponseEntity.ok(projectRepository.save(project));
     }
@@ -105,6 +107,12 @@ public class ProjectController {
                     }
                     if (req.getCanvasData() != null) {
                         project.setCanvasData(req.getCanvasData());
+                    }
+                    if (req.getSeriesId() != null) {
+                        project.setSeriesId(req.getSeriesId());
+                    }
+                    if (req.getEpisodeNo() != null) {
+                        project.setEpisodeNo(req.getEpisodeNo());
                     }
                     return ResponseEntity.ok(projectRepository.save(project));
                 })
