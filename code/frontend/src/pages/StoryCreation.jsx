@@ -1,7 +1,18 @@
 import { useState, useEffect, useRef } from 'react'
-import { Sparkles, ChevronRight, ChevronLeft, Save, RotateCcw, FileText, BookOpen, Settings, Layout, PenTool, Check, Upload, MessageSquare } from 'lucide-react'
+import { Sparkles, ChevronRight, ChevronLeft, Save, RotateCcw, FileText, BookOpen, Settings, Layout, PenTool, Check, Upload, MessageSquare, Stethoscope, AlertTriangle } from 'lucide-react'
 import axios from 'axios'
 import { useAiModel } from '../hooks/useAiModel'
+
+const DOCTOR_VERDICT = {
+  PASS: 'bg-emerald-500/15 text-emerald-400',
+  WARN: 'bg-[#f59e0b]/15 text-[#f59e0b]',
+  FAIL: 'bg-[#ef4444]/15 text-[#ef4444]',
+}
+const DOCTOR_LEVEL = {
+  FAIL: 'bg-[#ef4444]/15 text-[#ef4444]',
+  WARN: 'bg-[#f59e0b]/15 text-[#f59e0b]',
+  INFO: 'bg-primary/10 text-primary',
+}
 
 export default function StoryCreation({ currentProject, onNavigate, onSave }) {
   const { aiModel } = useAiModel()
@@ -15,6 +26,10 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
   const [error, setError] = useState('')
   const [genStage, setGenStage] = useState('')  // 自动串联生成的进度提示
   const [savedStep, setSavedStep] = useState(1)
+  // 剧本医生：剧本生成后自动体检，FAIL 时拦在素材提取/分镜之前
+  const [doctor, setDoctor] = useState(null)
+  const [doctorBusy, setDoctorBusy] = useState(false)
+  const [doctorDuration, setDoctorDuration] = useState('')
   const storyRef = useRef(null)
   const pipelineRef = useRef(false)  // 防止自动生成重复触发
 
@@ -180,6 +195,7 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
       const draft = draftResp.data.content
       setStoryContent(draft)
       autoSave(5, { storyContent: draft })
+      runDoctorCheck(draft)
 
       // 3. 直接进入多轮修改
       setCurrentStep(5)
@@ -207,6 +223,7 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
       setStoryContent(response.data.content)
       // 草稿生成后保存 currentStep=5 (表示故事创作整体完成，下次进入素材提取)
       autoSave(5, { storyContent: response.data.content })
+      runDoctorCheck(response.data.content)
     } catch (err) {
       const msg = err.code === 'ECONNABORTED'
         ? '请求超时，AI生成内容需要较长时间，请重试'
@@ -215,6 +232,25 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
       console.error('Failed to generate draft:', err)
     }
     setLoading(false)
+  }
+
+  // 剧本医生：POST /api/script-doctor（无状态，不写库）
+  const runDoctorCheck = async (text = storyContent) => {
+    if (!text?.trim()) return null
+    setDoctorBusy(true)
+    try {
+      const res = await axios.post('/api/script-doctor', {
+        script: text,
+        duration: Number(doctorDuration) || 0,
+      }, { timeout: 60000 })
+      setDoctor(res.data)
+      return res.data
+    } catch (e) {
+      setDoctor(null)
+      return null
+    } finally {
+      setDoctorBusy(false)
+    }
   }
 
   const reviseDraft = async () => {
@@ -241,6 +277,7 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
         at: new Date().toLocaleTimeString('zh-CN', { hour12: false })
       }])
       autoSave(5, { storyContent: newContent })
+      runDoctorCheck(newContent)
       setRevisionNotes('')
     } catch (err) {
       const msg = err.code === 'ECONNABORTED'
@@ -602,6 +639,70 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
       )}
 
       {storyContent && (
+        <div className="p-4 rounded-lg bg-bg-elevated border border-border-default space-y-3">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Stethoscope className="w-4 h-4 text-primary" />
+              <span className="text-sm font-medium text-text-primary">剧本医生</span>
+              {doctor && (
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${DOCTOR_VERDICT[doctor.verdict] || DOCTOR_VERDICT.WARN}`}>
+                  {doctor.verdict}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min="0"
+                value={doctorDuration}
+                onChange={(e) => setDoctorDuration(e.target.value)}
+                placeholder="目标时长(秒)"
+                className="w-28 px-2.5 py-1.5 rounded-lg bg-bg-page border border-border-default text-text-primary text-xs placeholder-text-muted focus:outline-none focus:border-primary"
+              />
+              <button
+                onClick={() => runDoctorCheck()}
+                disabled={doctorBusy}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-primary-muted text-primary hover:bg-primary/20 disabled:opacity-50 transition-colors"
+              >
+                {doctorBusy ? '体检中…' : '重新体检'}
+              </button>
+            </div>
+          </div>
+
+          {doctor ? (
+            <>
+              <p className="text-xs text-text-secondary">{doctor.summary}</p>
+              {doctor.issues?.length > 0 && (
+                <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                  {doctor.issues.map((it, i) => (
+                    <div key={i} className="p-2.5 rounded-lg bg-bg-page border border-border-default">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${DOCTOR_LEVEL[it.level] || DOCTOR_LEVEL.INFO}`}>
+                          {it.level}
+                        </span>
+                        <span className="text-xs font-medium text-text-primary">{it.title}</span>
+                        {it.line ? <span className="text-[10px] text-text-muted">第 {it.line} 行</span> : null}
+                      </div>
+                      <p className="text-xs text-text-secondary mt-1 leading-relaxed">{it.detail}</p>
+                      {it.suggestion && <p className="text-xs text-primary mt-1 leading-relaxed">建议：{it.suggestion}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {doctor.suggestions?.length > 0 && (
+                <div className="text-xs text-text-secondary">
+                  <span className="font-medium text-text-primary">修改优先级：</span>
+                  {doctor.suggestions.slice(0, 5).join(' / ')}
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-text-muted">生成剧本后自动体检；也可手动点「重新体检」。</p>
+          )}
+        </div>
+      )}
+
+      {storyContent && (
         <div className="flex items-center justify-between pt-4 border-t border-border-default">
           <button
             onClick={() => setCurrentStep(4)}
@@ -618,14 +719,32 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
               <Save className="w-3.5 h-3.5" />
               保存
             </button>
+            {doctor?.verdict === 'FAIL' && (
+              <button
+                onClick={() => {
+                  autoSave(5, { storyContent })
+                  onNavigate('asset')
+                }}
+                className="px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-1 bg-[#ef4444]/15 text-[#ef4444] hover:bg-[#ef4444]/25 transition-colors"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                仍然进入素材提取
+              </button>
+            )}
             <button
-              onClick={() => {
+              onClick={async () => {
                 autoSave(5, { storyContent })
+                const report = await runDoctorCheck(storyContent)
+                if (report?.verdict === 'FAIL') {
+                  setError('剧本体检未通过：先按清单修改；确认要继续请点「仍然进入素材提取」。')
+                  return
+                }
                 onNavigate('asset')
               }}
-              className="px-5 py-2.5 rounded-lg text-sm font-medium flex items-center gap-1.5 bg-primary text-text-inverse hover:bg-primary-hover transition-colors"
+              disabled={doctorBusy}
+              className="px-5 py-2.5 rounded-lg text-sm font-medium flex items-center gap-1.5 bg-primary text-text-inverse hover:bg-primary-hover disabled:opacity-60 transition-colors"
             >
-              完成创作，进入素材提取
+              {doctorBusy ? '体检中…' : '完成创作，进入素材提取'}
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>

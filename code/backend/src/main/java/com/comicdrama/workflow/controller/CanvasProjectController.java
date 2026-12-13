@@ -8,6 +8,7 @@ import com.comicdrama.workflow.repository.CanvasProjectRepository;
 import com.comicdrama.workflow.repository.ProjectRepository;
 import com.comicdrama.workflow.service.CanvasVersionService;
 import com.comicdrama.workflow.service.SceneViews;
+import com.comicdrama.workflow.service.ScriptDoctorService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -57,6 +58,7 @@ public class CanvasProjectController {
     private final CanvasVersionService versionService;
     private final com.comicdrama.workflow.service.FilmReviewService filmReviewService;
     private final com.comicdrama.workflow.service.ContinuityService continuityService;
+    private final ScriptDoctorService scriptDoctorService;
 
     /** 409 守卫的固定文案（前端按 error 显示 + 「查看历史版本」入口） */
     static final String EMPTY_OVERWRITE_ERROR = "检测到空图覆盖非空画布，已拒绝；如确认覆盖请带 force=true";
@@ -69,7 +71,8 @@ public class CanvasProjectController {
                                    com.comicdrama.workflow.service.CanvasGraphService graphService,
                                    CanvasVersionService versionService,
                                    com.comicdrama.workflow.service.FilmReviewService filmReviewService,
-                                   com.comicdrama.workflow.service.ContinuityService continuityService) {
+                                   com.comicdrama.workflow.service.ContinuityService continuityService,
+                                   ScriptDoctorService scriptDoctorService) {
         this.canvasRepository = canvasRepository;
         this.projectRepository = projectRepository;
         this.objectMapper = objectMapper;
@@ -79,6 +82,7 @@ public class CanvasProjectController {
         this.versionService = versionService;
         this.filmReviewService = filmReviewService;
         this.continuityService = continuityService;
+        this.scriptDoctorService = scriptDoctorService;
     }
 
     // ==================== C1-C3 节点画布（React Flow） ====================
@@ -715,6 +719,18 @@ public class CanvasProjectController {
         boolean withAudio = req.get("audio") != null && Boolean.parseBoolean(String.valueOf(req.get("audio")));
         // 视频模型只写进镜数据（出片时用），不参与时长决策：时长固定档，只 clamp ≤10s
         String videoModel = strOr(req.get("videoModel"), "doubao");
+        // 剧本医生闸门（可选）：doctorGate=true 时先体检，FAIL 直接拦在分镜生成之前
+        Map<String, Object> doctorReport = null;
+        if (req.get("doctorGate") != null && Boolean.parseBoolean(String.valueOf(req.get("doctorGate")))) {
+            doctorReport = scriptDoctorService.diagnose(story, List.of(), targetDuration);
+            if (ScriptDoctorService.FAIL.equals(doctorReport.get("verdict"))) {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("error", "剧本体检未通过（FAIL）：先按清单修改，或带 doctorGate=false 强制生成");
+                body.put("doctor", doctorReport);
+                return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(body);
+            }
+        }
+        final Map<String, Object> doctorLock = doctorReport;
 
         return canvasRepository.findById(id).map(canvas -> {
             try {
@@ -803,6 +819,7 @@ public class CanvasProjectController {
                 resp.put("sceneCount", ((List<?>) ledger.get("scenes")).size());
                 resp.put("propCount", ((List<?>) ledger.get("props")).size());
                 resp.put("qualityIssues", issues);
+                if (doctorLock != null) resp.put("doctor", doctorLock);
                 resp.put("textModel", magpieClient.getTextModel());
                 resp.put("castData", canvas.getCastData());
                 resp.put("clipsData", canvas.getClipsData());
