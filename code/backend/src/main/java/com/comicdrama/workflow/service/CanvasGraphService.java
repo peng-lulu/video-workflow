@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -49,6 +50,7 @@ public class CanvasGraphService {
             "director", List.of("story", "cast"),
             "storyboard", List.of("story", "cast"),
             "board", List.of("shots", "cast"),
+            "preview", List.of("shots", "cast"),
             "keyframe", List.of("shot", "cast", "prompt"),
             "video", List.of("firstFrame", "shot", "cast", "prompt", "board"),
             "render", List.of("clips"),
@@ -61,6 +63,7 @@ public class CanvasGraphService {
             "director", List.of("shots"),
             "storyboard", List.of("shots"),
             "board", List.of("board"),
+            "preview", List.of("preview"),
             "keyframe", List.of("image", "prompt"),
             "video", List.of("video"),
             "render", List.of("film"),
@@ -83,6 +86,9 @@ public class CanvasGraphService {
             rule("cast", "cast", "video", "cast"),
             rule("storyboard", "shots", "board", "shots"),
             rule("director", "shots", "board", "shots"),
+            rule("storyboard", "shots", "preview", "shots"),
+            rule("director", "shots", "preview", "shots"),
+            rule("cast", "cast", "preview", "cast"),
             rule("storyboard", "shots", "keyframe", "shot"),
             rule("storyboard", "shots", "video", "shot"),
             rule("director", "shots", "keyframe", "shot"),
@@ -1059,6 +1065,7 @@ public class CanvasGraphService {
                 // storyboard 是设计文档里的类型名，director 是历史实现名，两者同一执行器
                 case "director", "storyboard" -> outputs = runDirector(graph, node, data);
                 case "board" -> outputs = runBoard(graph, node, data);
+                case "preview" -> outputs = runPreview(graph, node, data);
                 case "keyframe" -> outputs = runKeyframe(graph, node, data);
                 case "video" -> outputs = runVideo(graph, node, data);
                 case "render" -> outputs = runRender(graph, node, data);
@@ -1426,6 +1433,122 @@ public class CanvasGraphService {
         return "";
     }
 
+    /**
+     * 智能预演节点：分镜 → 每镜低清帧图（512x288）→ 低帧预演片段（12fps）。
+     * 先验证运镜/走位/节奏，满意再把同一批镜出高清，避免无效高清抽卡。
+     */
+    private Map<String, Object> runPreview(ObjectNode graph, JsonNode node, ObjectNode data) {
+        List<Map<String, Object>> shots = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (JsonNode src : shotSources(graph, node)) {
+            for (Map<String, Object> s : shotsOf(src)) {
+                String id = str(s.get("id"));
+                Map<String, Object> copy = new LinkedHashMap<>(s);
+                if (id.isBlank()) id = "shot-" + (shots.size() + 1);
+                copy.put("id", id);
+                if (seen.add(id)) shots.add(copy);
+            }
+        }
+        if (shots.isEmpty()) {
+            throw new IllegalArgumentException("预演节点缺少分镜：请连一个分镜/导演节点的「镜列表」");
+        }
+        int maxShots = data.path("maxShots").asInt(PreviewPlanner.DEFAULT_MAX_SHOTS);
+        boolean dryRun = data.path("dryRun").asBoolean(false);
+        Map<String, Object> cast = collectCast(graph);
+        Map<String, String> images = new LinkedHashMap<>();
+        List<String> errors = new ArrayList<>();
+        if (!dryRun) {
+            int index = 0;
+            for (Map<String, Object> shot : shots) {
+                if (index >= Math.max(1, Math.min(12, maxShots))) break;
+                index++;
+                String clipId = str(shot.get("id"));
+                try {
+                    Map<String, Object> inj = buildFrameRequest(shot, cast, "512x288", styleOf(graph));
+                    if (Boolean.TRUE.equals(inj.get("needCast"))) {
+                        throw new IllegalStateException("未连资产(cast)，禁止裸生成");
+                    }
+                    Map<String, Object> body = new LinkedHashMap<>();
+                    body.put("prompt", inj.get("prompt"));
+                    body.put("size", inj.get("size"));
+                    body.put("mode", inj.get("mode"));
+                    List<String> refs = asStringList(inj.get("refImages"));
+                    if (!refs.isEmpty()) body.put("refImages", refs);
+                    ResponseEntity<Map<String, Object>> res = aiController.generateImage(body).block();
+                    if (res == null || res.getBody() == null) throw new IllegalStateException("生图无响应");
+                    if (!res.getStatusCode().is2xxSuccessful()) {
+                        throw new IllegalStateException("生图失败: " + str(res.getBody().getOrDefault("error", res.getStatusCode())));
+                    }
+                    String url = str(res.getBody().get("url"));
+                    if (url.isBlank()) throw new IllegalStateException("生图未返回 url");
+                    images.put(clipId, url);
+                } catch (Exception e) {
+                    errors.add(strOr(shot.get("name"), clipId) + ": " + nz(e.getMessage()));
+                }
+            }
+        }
+        Map<String, Object> plan = PreviewPlanner.plan(shots, images, maxShots);
+        plan.put("dryRun", dryRun);
+        plan.put("errors", errors);
+        if (dryRun) return plan;
+        String url = buildPreviewAnimatic(plan);
+        plan.put("url", url);
+        plan.put("video", url);
+        return plan;
+    }
+
+    /** 把预演帧图按镜时长拼成低帧预演片段（12fps，854x480，无音轨）。 */
+    private String buildPreviewAnimatic(Map<String, Object> plan) {
+        List<Map<String, Object>> rows = asMaps(objectMapper.valueToTree(plan.get("shots")));
+        if (rows.isEmpty()) return "";
+        Path work = null;
+        try {
+            Path merged = mediaDirs.getMerged();
+            Files.createDirectories(merged);
+            long stamp = System.currentTimeMillis();
+            work = merged.resolve("preview-work-" + stamp);
+            Files.createDirectories(work);
+            List<Path> clips = new ArrayList<>();
+            for (Map<String, Object> row : rows) {
+                String image = str(row.get("imageUrl"));
+                if (image.isBlank()) continue;
+                String local = resolveMediaToLocal(image);
+                if (local == null) continue;
+                int duration = (int) Math.max(1, Math.min(10, num(row.get("duration"), 3)));
+                Path clip = work.resolve("p" + row.get("index") + ".mp4");
+                runProcess(List.of(FFMPEG, "-y", "-loop", "1", "-i", local,
+                        "-t", String.valueOf(duration),
+                        "-vf", "scale=" + PreviewPlanner.PREVIEW_WIDTH + ":" + PreviewPlanner.PREVIEW_HEIGHT
+                                + ":force_original_aspect_ratio=decrease,pad=" + PreviewPlanner.PREVIEW_WIDTH + ":"
+                                + PreviewPlanner.PREVIEW_HEIGHT + ":(ow-iw)/2:(oh-ih)/2,setsar=1",
+                        "-r", String.valueOf(PreviewPlanner.PREVIEW_FPS),
+                        "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                        clip.toString()), 120);
+                if (Files.exists(clip)) clips.add(clip);
+            }
+            if (clips.isEmpty()) return "";
+            Path list = work.resolve("list.txt");
+            StringBuilder sb = new StringBuilder();
+            for (Path c : clips) sb.append("file '").append(c.toAbsolutePath().toString().replace('\\', '/')).append("'\n");
+            Files.writeString(list, sb.toString());
+            Path out = merged.resolve("preview-" + stamp + ".mp4");
+            runProcess(List.of(FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", list.toString(),
+                    "-c", "copy", out.toString()), 120);
+            return Files.exists(out) ? "/media/merged/" + out.getFileName() : "";
+        } catch (Exception e) {
+            log.warn("[preview] 预演片段拼接失败: {}", e.getMessage());
+            return "";
+        } finally {
+            if (work != null) {
+                try (var walk = Files.walk(work)) {
+                    walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                        try { Files.deleteIfExists(p); } catch (Exception ignored) {}
+                    });
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
     /** 帧图节点：上游 shot（director 输出）+ 上游 cast → 注入 → 现有生图接口 */
     private Map<String, Object> runKeyframe(ObjectNode graph, JsonNode node, ObjectNode data) {
         String nodeId = node.path("id").asText();
@@ -1439,7 +1562,10 @@ public class CanvasGraphService {
             shot.put("ageVariant", data.path("ageVariant").asText(""));
         }
         Map<String, Object> cast = collectCast(graph);
-        Map<String, Object> inj = buildFrameRequest(shot, cast, data.path("size").asText("1024x576"), styleOf(graph));
+        // 智能预演：低清帧图只验证构图/走位，通过后再出高清
+        boolean preview = data.path("preview").asBoolean(false);
+        String size = preview ? "512x288" : data.path("size").asText("1024x576");
+        Map<String, Object> inj = buildFrameRequest(shot, cast, size, styleOf(graph));
         if (Boolean.TRUE.equals(inj.get("needCast"))) {
             throw new IllegalStateException("先配置 cast：本镜未连任何资产(cast)节点，禁止裸生成首帧");
         }
@@ -1452,6 +1578,7 @@ public class CanvasGraphService {
             dry.put("prompt", inj.get("prompt"));
             dry.put("clipId", str(shot.get("id")));
             dry.put("size", inj.get("size"));
+            dry.put("preview", preview);
             dry.put("mode", inj.get("mode"));
             dry.put("refImages", refs);
             dry.put("castNames", inj.get("castNames"));
@@ -1494,6 +1621,8 @@ public class CanvasGraphService {
         out.put("sceneView", inj.get("sceneView"));
         out.put("clipId", str(shot.get("id")));
         out.put("image", url);
+        out.put("preview", preview);
+        out.put("size", inj.get("size"));
         out.put("continuity", cont.getContinuity());
         out.put("continuityInheritedFrom", cont.getPrevShotId());
         out.put("continuityWarnings", cont.getWarnings());
@@ -1531,8 +1660,23 @@ public class CanvasGraphService {
         int requested = (int) Math.max(1, Math.round(data.path("duration").isNumber()
                 ? data.path("duration").asDouble()
                 : num(shot.get("duration"), 5)));
-        Map<String, Object> durationPlan = AiController.videoDurationPlan(requested);
-        int duration = (int) num(durationPlan.get("duration"), requested);
+        // 智能预演：低帧短片段（12fps、≤4s）先验证运镜/走位/节奏，通过后再出高清
+        boolean preview = data.path("preview").asBoolean(false);
+        int previewFps = preview ? PreviewPlanner.PREVIEW_FPS : 24;
+        Map<String, Object> durationPlan;
+        int duration;
+        if (preview) {
+            duration = Math.max(1, Math.min(4, requested));
+            durationPlan = new LinkedHashMap<>();
+            durationPlan.put("requested", requested);
+            durationPlan.put("duration", duration);
+            durationPlan.put("preview", true);
+            durationPlan.put("fps", previewFps);
+            durationPlan.put("note", "智能预演：低帧短片段，验证分镜后再出高清");
+        } else {
+            durationPlan = AiController.videoDurationPlan(requested);
+            duration = (int) num(durationPlan.get("duration"), requested);
+        }
         // 板图参考：上游 board 节点的板图加入参考图（排在首帧/资产之后）
         List<String> refs = new ArrayList<>(asStringList(inj.get("refImages")));
         List<String> boardRefs = new ArrayList<>();
@@ -1551,6 +1695,9 @@ public class CanvasGraphService {
             dry.put("prompt", inj.get("prompt"));
             dry.put("duration", duration);
             dry.put("durationPlan", durationPlan);
+            dry.put("preview", preview);
+            dry.put("frameRate", previewFps);
+            dry.put("numFrames", duration * previewFps);
             dry.put("firstFrameUrl", firstFrame);
             dry.put("refImages", refs);
             dry.put("boardRefs", boardRefs);
@@ -1568,8 +1715,12 @@ public class CanvasGraphService {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("prompt", inj.get("prompt"));
-        body.put("numFrames", duration * 24);
-        body.put("frameRate", 24);
+        body.put("numFrames", duration * previewFps);
+        body.put("frameRate", previewFps);
+        if (preview) {
+            body.put("width", PreviewPlanner.PREVIEW_WIDTH);
+            body.put("height", PreviewPlanner.PREVIEW_HEIGHT);
+        }
         body.put("firstFrameUrl", firstFrame);
         body.put("model", videoModel);
         if (!refs.isEmpty()) body.put("refImages", refs);
@@ -1582,9 +1733,12 @@ public class CanvasGraphService {
         }
         String url = str(res.getBody().get("url"));
         if (url.isBlank()) throw new IllegalStateException("视频生成未返回 url");
+        if (preview) url = downscalePreviewClip(url);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("url", url);
         out.put("video", url);
+        out.put("preview", preview);
+        out.put("frameRate", previewFps);
         out.put("duration", res.getBody().getOrDefault("duration", duration));
         out.put("durationPlan", durationPlan);
         out.put("firstFrameUrl", firstFrame);
@@ -2019,6 +2173,8 @@ public class CanvasGraphService {
         return switch (type) {
             case "director", "storyboard" -> outputs.get("shots") instanceof List<?> l ? l.size() + " 镜" : "";
             case "board" -> outputs.getOrDefault("panels", 0) + " 格板图";
+            case "preview" -> "预演 " + outputs.getOrDefault("readyCount", 0) + "/"
+                    + outputs.getOrDefault("shotCount", 0) + " 镜";
             case "keyframe", "video" -> str(outputs.get("url"));
             case "render" -> outputs.get("clips") + " 段";
             case "cast" -> asMaps(outputs.get("characters")).size() + " 角色 / "
@@ -2037,7 +2193,7 @@ public class CanvasGraphService {
         out.put("inputHandles", INPUT_HANDLES);
         out.put("outputHandles", OUTPUT_HANDLES);
         out.put("edgeRules", EDGE_RULES);
-        out.put("nodeTypes", List.of("text", "storyboard", "cast", "board", "keyframe", "video", "render", "skill"));
+        out.put("nodeTypes", List.of("text", "storyboard", "cast", "board", "preview", "keyframe", "video", "render", "skill"));
         return out;
     }
 
@@ -2234,6 +2390,29 @@ public class CanvasGraphService {
         }
         java.io.File f = new java.io.File(u);
         return f.exists() ? f.getAbsolutePath() : null;
+    }
+
+    /** 预演视频落成低清低帧：先验证分镜，再决定是否出高清。失败时保留原片。 */
+    private String downscalePreviewClip(String url) {
+        String local = resolveMediaToLocal(url);
+        if (local == null) return url;
+        try {
+            Path merged = mediaDirs.getMerged();
+            Files.createDirectories(merged);
+            String name = "preview-video-" + System.currentTimeMillis() + ".mp4";
+            Path out = merged.resolve(name);
+            runProcess(List.of(FFMPEG, "-y", "-i", local,
+                    "-vf", "fps=" + PreviewPlanner.PREVIEW_FPS + ",scale=" + PreviewPlanner.PREVIEW_WIDTH + ":"
+                            + PreviewPlanner.PREVIEW_HEIGHT + ":force_original_aspect_ratio=decrease,pad="
+                            + PreviewPlanner.PREVIEW_WIDTH + ":" + PreviewPlanner.PREVIEW_HEIGHT
+                            + ":(ow-iw)/2:(oh-ih)/2,setsar=1",
+                    "-an", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                    out.toString()), 180);
+            return Files.exists(out) ? "/media/merged/" + name : url;
+        } catch (Exception e) {
+            log.warn("[preview] 低清转码失败，保留原视频: {}", e.getMessage());
+            return url;
+        }
     }
 
     private void runProcess(List<String> cmd, int timeoutSec) throws Exception {

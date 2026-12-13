@@ -71,6 +71,13 @@ const NODE_META = {
     desc: '资产台账：吃上游剧情自动跑资产提取（人物/场景/道具三清单），每项带身份锚点、资产提示词（可编辑）与参考图。连到分镜/帧图/视频/板图后自动注入参考图与【台账锁】。',
     next: '下一步：核对提示词并生成资产图，再连到分镜/帧图/视频',
   },
+  preview: {
+    label: '预演', color: '#f97316', icon: Clapperboard,
+    action: '快速预演', hint: '低清帧图 + 低帧短片段，先验证分镜再出高清',
+    io: { in: ['镜列表', '资产'], out: ['预演片段'] },
+    desc: '智能预演：吃上游分镜，按每镜低清帧图（512x288）拼出 12fps 预演片段，验证运镜/走位/节奏后再出高清，减少无效高清抽卡。',
+    next: '下一步：满意后把同一批镜连到帧图/视频节点出高清',
+  },
   board: {
     label: '板图', color: '#14b8a6', icon: LayoutGrid,
     action: '生成板图', hint: '多格板图：分镜 + 资产 → 一张故事板图',
@@ -116,6 +123,9 @@ const EDGE_RULES = [
   { sourceType: 'cast', sourceHandle: 'cast', targetType: 'storyboard', targetHandle: 'cast' },
   { sourceType: 'cast', sourceHandle: 'cast', targetType: 'director', targetHandle: 'cast' },
   { sourceType: 'cast', sourceHandle: 'cast', targetType: 'board', targetHandle: 'cast' },
+  { sourceType: 'cast', sourceHandle: 'cast', targetType: 'preview', targetHandle: 'cast' },
+  { sourceType: 'storyboard', sourceHandle: 'shots', targetType: 'preview', targetHandle: 'shots' },
+  { sourceType: 'director', sourceHandle: 'shots', targetType: 'preview', targetHandle: 'shots' },
   { sourceType: 'cast', sourceHandle: 'cast', targetType: 'keyframe', targetHandle: 'cast' },
   { sourceType: 'cast', sourceHandle: 'cast', targetType: 'video', targetHandle: 'cast' },
   { sourceType: 'storyboard', sourceHandle: 'shots', targetType: 'board', targetHandle: 'shots' },
@@ -143,6 +153,7 @@ const INPUT_HANDLES = {
   text: [], cast: ['story'],
   storyboard: ['story', 'cast'], director: ['story', 'cast'],
   board: ['shots', 'cast'],
+  preview: ['shots', 'cast'],
   keyframe: ['shot', 'cast', 'prompt'],
   video: ['firstFrame', 'shot', 'cast', 'prompt', 'board'],
   render: ['clips'],
@@ -150,13 +161,13 @@ const INPUT_HANDLES = {
 }
 const OUTPUT_HANDLES = {
   text: ['story'], cast: ['cast'],
-  storyboard: ['shots'], director: ['shots'], board: ['board'],
+  storyboard: ['shots'], director: ['shots'], board: ['board'], preview: ['preview'],
   keyframe: ['image', 'prompt'], video: ['video'], render: ['film'],
   skill: ['story', 'prompt', 'image'],
 }
 const HANDLE_LABEL = {
   story: '剧情', cast: '资产', shots: '镜列表', shot: '本镜', prompt: '提示词',
-  image: '帧图', firstFrame: '首帧', board: '板图', video: '视频', clips: '片段', film: '成片',
+  image: '帧图', firstFrame: '首帧', board: '板图', preview: '预演', video: '视频', clips: '片段', film: '成片',
 }
 
 const STATUS_META = {
@@ -224,6 +235,7 @@ function newNode(type, position, extra = {}) {
   const meta = NODE_META[type] || NODE_META.text
   const defaults = type === 'cast' ? { characters: [], scenes: [], props: [] }
     : type === 'board' ? { panels: 0, size: '1024x576' }
+    : type === 'preview' ? { maxShots: 6 }
     : type === 'render' ? { subtitles: false, tts: false, bgm: '', bgmVolume: 0.25 }
     : type === 'skill' ? { skillId: '', params: {}, outputs: null }
     : {}
@@ -1709,6 +1721,10 @@ function describeOutputs(type, out) {
       return `首帧已生成${out.refImages?.length ? `（注入 ${out.refImages.length} 张资产参考图）` : ''}`
     case 'board':
       return `板图已生成：${out.panels || 0} 格`
+    case 'preview':
+      return `预演已生成：${out.shotCount || 0} 镜 / ${out.totalDuration || 0}s（12fps 低清）`
+        + (out.missing?.length ? `，缺帧图 ${out.missing.length} 镜` : '')
+        + (out.url ? '' : '，暂无可拼镜头')
     case 'video':
       return `视频已生成：${out.url || ''}`
     case 'render':
@@ -1799,7 +1815,7 @@ function NodeCreateMenu({ at, onClose, onPick }) {
 /** 左侧节点面板：可拖入画布（HTML5 drag），也可点击在画布左上角新建 */
 function NodePalette({ open, onToggle, onAdd }) {
   if (!open) return null
-  const types = ['text', 'cast', 'storyboard', 'board', 'keyframe', 'video', 'render', 'skill']
+  const types = ['text', 'cast', 'storyboard', 'board', 'preview', 'keyframe', 'video', 'render', 'skill']
   return (
     <aside className="absolute top-12 left-2 bottom-2 z-10 w-[134px] rounded-lg border border-border-default bg-bg-elevated/95 backdrop-blur flex flex-col overflow-hidden">
       <div className="px-2 py-1.5 border-b border-border-default flex items-center gap-1">
@@ -2264,6 +2280,51 @@ function BoardNode({ id, data, selected, ...p }) {
   )
 }
 
+// ---- preview：智能预演（分镜 → 低清帧图 + 12fps 短片段，先验证再高清） ----
+function PreviewNode({ id, data, selected, ...p }) {
+  const ctx = useContextActions({ ...p, id, data })
+  const shots = ctx.upstreamShots || []
+  const out = data.outputs || {}
+  const plan = out.plan || {}
+  const maxShots = Number(data.maxShots) || 6
+  return (
+    <NodeShell id={id} type="preview" data={data} selected={selected} {...ctx}>
+      <div className="flex items-center gap-1 text-[10px] text-text-muted">
+        <Clapperboard className="w-3 h-3" />
+        <span>{shots.length ? `上游 ${shots.length} 镜 → 最多预演 ${Math.min(shots.length, maxShots)} 镜` : '上游无镜列表（先连分镜节点）'}</span>
+        <span className="ml-auto px-1 rounded bg-orange-500/10 text-orange-300 border border-orange-500/30">低清快出</span>
+      </div>
+      <label className="flex items-center gap-1 text-[10px] text-text-muted">
+        最多镜头
+        <input type="number" min={1} max={12} value={maxShots}
+          onChange={(e) => ctx.onPatch({ maxShots: Math.max(1, Math.min(12, Number(e.target.value) || 1)) })}
+          className="w-12 px-1 py-0.5 rounded bg-bg-elevated border border-border-default text-[10px] text-text-primary" />
+        <span className="ml-auto">512x288 · 12fps · 每镜 ≤4s</span>
+      </label>
+      {out.url && <Thumb url={out.url} kind="video" onOpen={ctx.onOpenLightbox} />}
+      {(plan.shots || []).length > 0 && (
+        <div className="flex flex-wrap gap-0.5">
+          {plan.shots.map((s) => (
+            <span key={s.id || s.index}
+              title={`镜${s.index} ${s.name || ''}｜${s.duration}s｜${s.imageUrl ? '帧图就绪' : '缺帧图'}`}
+              className={`px-1 rounded text-[9px] border ${s.imageUrl
+                ? 'bg-bg-elevated text-text-muted border-border-default'
+                : 'bg-amber-500/10 text-amber-300 border-amber-500/30'}`}>
+              镜{s.index} {s.duration}s{s.imageUrl ? '' : ' 缺图'}
+            </span>
+          ))}
+        </div>
+      )}
+      {(plan.missing || []).length > 0 && (
+        <p className="text-[9px] text-amber-300 leading-snug">缺帧图：{plan.missing.join('、')}（上游帧图节点先出图）</p>
+      )}
+      <p className="text-[10px] text-text-muted leading-snug">
+        输出「预演片段」→ 满意后再把同一批镜连到帧图/视频节点出高清，减少无效高清抽卡。
+      </p>
+    </NodeShell>
+  )
+}
+
 // ---- cast：资产台账（人物 / 场景 / 道具：名称 / 提示词 / 参考图 / 生成资产图） ----
 function CastNode({ id, data, selected, ...p }) {
   const ctx = useContextActions({ ...p, id, data })
@@ -2579,6 +2640,11 @@ function KeyframeNode({ id, data, selected, ...p }) {
             onChange={(e) => ctx.onPatch({ dryRun: e.target.checked })} />
           干跑
         </label>
+        <label className="flex items-center gap-1 text-[9px] text-text-muted shrink-0" title="低清低帧快速出图/短片，先验证分镜再关掉出高清">
+          <input type="checkbox" checked={Boolean(data.preview)}
+            onChange={(e) => ctx.onPatch({ preview: e.target.checked })} />
+          预演
+        </label>
       </div>
       <Thumb url={url} kind="image" onOpen={ctx.onOpenLightbox} />
       {!ctx.hasCastEdge && <p className="text-[10px] text-amber-400">未连资产(cast) · 会被禁止裸生成</p>}
@@ -2635,6 +2701,11 @@ function VideoNode({ id, data, selected, ...p }) {
           <input type="checkbox" checked={Boolean(data.dryRun)}
             onChange={(e) => ctx.onPatch({ dryRun: e.target.checked })} />
           干跑
+        </label>
+        <label className="flex items-center gap-1 text-[9px] text-text-muted shrink-0" title="低清低帧快速出图/短片，先验证分镜再关掉出高清">
+          <input type="checkbox" checked={Boolean(data.preview)}
+            onChange={(e) => ctx.onPatch({ preview: e.target.checked })} />
+          预演
         </label>
       </div>
       {firstFrame && !url && (
@@ -3001,7 +3072,7 @@ function SkillNode({ id, data, selected, ...p }) {
 
 const NODE_COMPONENTS = {
   text: TextNode, storyboard: StoryboardNode, director: StoryboardNode,
-  cast: CastNode, board: BoardNode, keyframe: KeyframeNode, video: VideoNode, render: RenderNode,
+  cast: CastNode, board: BoardNode, preview: PreviewNode, keyframe: KeyframeNode, video: VideoNode, render: RenderNode,
   skill: SkillNode,
 }
 
