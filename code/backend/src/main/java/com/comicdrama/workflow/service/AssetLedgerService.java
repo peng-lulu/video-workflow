@@ -48,6 +48,8 @@ public class AssetLedgerService {
         out.put("characters", normalizeList(AssetExtractor.KIND_CHARACTER, asMaps(cast, "characters"), "CH", style));
         out.put("scenes", normalizeList(AssetExtractor.KIND_SCENE, asMaps(cast, "scenes"), "SC", style));
         out.put("props", normalizeList(AssetExtractor.KIND_PROP, asMaps(cast, "props"), "PR", style));
+        // 服化道（P1-1）：成套服装/配饰单独成清单，可被多个角色引用，换装不复制条目
+        out.put("costumes", normalizeList(AssetExtractor.KIND_COSTUME, asMaps(cast, "costumes"), "CS", style));
         return out;
     }
 
@@ -190,10 +192,33 @@ public class AssetLedgerService {
             }
         }
 
+        // 服化道（P1-1）：成套服装/配饰单独成清单
+        List<Map<String, Object>> costumes = new ArrayList<>(asMaps(base, "costumes"));
+        for (String name : AssetExtractor.costumes(text)) {
+            Map<String, Object> ex = findByName(costumes, name);
+            String anchor = AssetExtractor.costumeAnchor(name, text);
+            if (ex == null) {
+                costumes.add(newItem("CS", costumes.size() + 1, name, anchor, "", ""));
+            } else if (str(ex.get("identity")).isBlank()) {
+                ex.put("identity", anchor);
+                ex.put("prompt", "");
+            }
+        }
+
+        // 音色（P1-1）：写进角色的 voiceRef；原文没写就明确「最小推导」，不编造嗓音
+        for (Map<String, Object> ch : chars) {
+            String nm = str(ch.get("name"));
+            if (nm.isEmpty() || !text.contains(nm)) continue;
+            if (str(ch.get("voiceRef")).isBlank()) {
+                ch.put("voiceRef", AssetExtractor.voiceAnchor(nm, text));
+            }
+        }
+
         Map<String, Object> raw = new LinkedHashMap<>();
         raw.put("characters", chars);
         raw.put("scenes", scenes);
         raw.put("props", props);
+        raw.put("costumes", costumes);
         return normalize(raw, style);
     }
 
@@ -253,6 +278,16 @@ public class AssetLedgerService {
                     .append("\n【画面纪律】纯场景无人空镜，禁止人物 / 人影 / 动物入画；固定物方位与数量跨图一致，不得增删移位。")
                     .append("\n【风格 token】").append(token)
                     .append("\n【负向约束】person, human silhouette, animal, extra panel, warped perspective, text watermark");
+            case AssetExtractor.KIND_COSTUME -> sb
+                    .append(name).append(" 服化道设定图（左上角标注：").append(name)
+                    .append("）：16:9 横版四格服装板（正面平铺 + 背面平铺 + 45° 立体穿着态 + 材质细节特写），")
+                    .append("同一套服装的四格必须是同一件，配饰齐全不遗漏。")
+                    .append("\n【服化道锚点】").append(identity)
+                    .append("\n【外观】").append(appearance)
+                    .append("\n【画面纪律】无人物、无脸、无手（平铺态与穿着态均用无头人台或空中悬垂）；")
+                    .append("四格配色/纹样/配饰数量必须一致；不得出现第二套服装。")
+                    .append("\n【风格 token】").append(token)
+                    .append("\n【负向约束】person, face, human hand, second outfit, inconsistent pattern, text watermark");
             default -> sb
                     .append(name).append(" 道具设定图（左上角标注：").append(name)
                     .append("）：16:9 横版纯净单体静物图，全画幅仅此一件，45° 轻俯或水平平拍居中。")
@@ -271,6 +306,8 @@ public class AssetLedgerService {
                     "在身份锚点基础上补全年龄感、体态与肤色；锚点里的发型 / 服装 / 瞳色不得改动";
             case AssetExtractor.KIND_SCENE ->
                     "空间尺度与材质按空间锚点还原；固定物方位、数量与光线方向不得增删移位";
+            case AssetExtractor.KIND_COSTUME ->
+                    "版型与材质按服化道锚点还原；配色、纹样、配饰数量跨镜头不得改动";
             default -> "尺寸参考人物手掌，保证跨镜头一致；材质、配色与磨损见身份锚点";
         };
     }

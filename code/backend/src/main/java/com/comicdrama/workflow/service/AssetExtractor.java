@@ -30,6 +30,8 @@ public final class AssetExtractor {
     public static final String KIND_CHARACTER = "character";
     public static final String KIND_SCENE = "scene";
     public static final String KIND_PROP = "prop";
+    /** 服化道：可跨角色复用的成套服装/配饰（即梦 Anycook 的「服化道」清单） */
+    public static final String KIND_COSTUME = "costume";
 
     // ==================== 词表 ====================
 
@@ -124,6 +126,28 @@ public final class AssetExtractor {
             // 钟表 / 灯具 / 容器等可搬动物件：按三清单原则归道具，不进人物
             "怀表", "秒表", "手表", "钟表", "座钟", "挂钟", "闹钟", "慢钟", "表盘",
             "台灯", "油灯", "灯箱", "铜铃", "长枪", "手枪", "木盒", "铁盒", "药瓶", "铜镜"
+    };
+
+    /**
+     * 服化道词表（多字优先）。判据同三清单：**能穿在身上/戴在头上**的成套服装与配饰归服化道，
+     * 手持可搬动物件仍归道具（老李：人·物·场分离不因服化道而破）。
+     */
+    private static final String[] COSTUME_WORDS = {
+            "长衫", "旗袍", "马褂", "官服", "朝服", "铠甲", "战甲", "盔甲", "甲胄", "袈裟", "道袍", "僧袍",
+            "夜行衣", "劲装", "短打", "蓑衣", "斗篷", "披风", "貂裘", "狐裘", "襦裙", "罗裙", "马面裙",
+            "白大褂", "护士服", "校服", "西装", "风衣", "冲锋衣", "防化服", "工装", "制服", "围裙", "晨衣",
+            "斗笠", "面纱", "披肩", "腰带", "玉冠", "发冠", "皂靴", "布鞋", "绣鞋", "靴子", "手套",
+            "护腕", "臂甲", "胸甲", "护心镜", "头巾", "发簪", "耳坠", "项链"
+    };
+
+    /** 穿/换类动词之后的服装短语（「换上一身玄色劲装」→「一身玄色劲装」） */
+    private static final Pattern WEAR_PHRASE = Pattern.compile(
+            "(?:穿着?|身着|披着?|套着?|换上|戴上|系着?)([^，。；！？\\n]{2,8})");
+
+    /** 音色词：原文里描述「怎么说」的音质/音色（不是情绪，情绪归 segments.lighting 之外） */
+    private static final String[] VOICE_WORDS = {
+            "沙哑", "嘶哑", "清冷", "低沉", "洪亮", "尖细", "苍老", "稚嫩", "磁性", "干涩", "瓷声",
+            "粗粝", "阴柔", "慵懒", "冷硬", "柔和", "冰冷", "戏谑", "温和", "虚弱", "尖锐", "浑厚"
     };
 
     /** 引号里的短名词（《绣花帕子》「玉佩」） */
@@ -279,6 +303,106 @@ public final class AssetExtractor {
         };
         String head = desc.isBlank() ? "" : desc + "，";
         return head + material + "；尺寸参考人物手掌，跨镜头保持一致";
+    }
+
+    /** 服化道清单：词表命中 + 穿/换类动词后的短语；被更长服装名包含的短词让位 */
+    public static List<String> costumes(String text) {
+        if (text == null || text.isBlank()) return List.of();
+        Map<String, Integer> score = new LinkedHashMap<>();
+        for (String w : COSTUME_WORDS) {
+            int c = count(text, w);
+            if (c > 0) score.merge(w, c, Integer::sum);
+        }
+        Matcher m = WEAR_PHRASE.matcher(text);
+        while (m.find()) {
+            String p = m.group(1).trim();
+            if (p.length() >= 2 && p.length() <= 8 && !hasFunctionChar(p)) score.merge(p, 1, Integer::sum);
+        }
+        List<String> names = new ArrayList<>(score.keySet());
+        names.sort((a, b) -> {
+            int c = Integer.compare(score.get(b), score.get(a));
+            return c != 0 ? c : Integer.compare(b.length(), a.length());
+        });
+        List<String> kept = new ArrayList<>();
+        for (String n : names) {
+            boolean covered = false;
+            for (String k : kept) if (k.contains(n)) { covered = true; break; }
+            if (!covered) kept.add(n);
+        }
+        return limit(kept, 6);
+    }
+
+    /**
+     * 服化道资产锚点：版型 / 材质 / 配色 / 穿着状态。
+     * 铁律：同一角色跨镜头必须同款同色；换装要显式标注场次（否则关键帧会串装）。
+     */
+    public static String costumeAnchor(String name, String text) {
+        String desc = descriptorBefore(text, name, 8);
+        String material = switch (name) {
+            case "铠甲", "战甲", "盔甲", "甲胄", "胸甲", "臂甲", "护心镜" ->
+                    "金属札片叠压，肩甲外扩，皮革束带收腰，磨损与划痕方向一致";
+            case "长衫", "道袍", "僧袍", "袈裟", "夜行衣", "劲装", "短打" ->
+                    "棉麻/丝绸垂坠，交领右衽，袖口与下摆自然垂褶，腰带收紧";
+            case "旗袍", "襦裙", "罗裙", "马面裙" ->
+                    "丝质贴身剪裁，盘扣与滚边清晰，裙摆有重量感，走动时开合自然";
+            case "白大褂", "防化服", "制服", "工装", "校服", "护士服" ->
+                    "挺括面料，明线车缝，身份标识位可替换，口袋位置固定";
+            case "斗篷", "披风", "貂裘", "狐裘", "蓑衣" ->
+                    "厚重外披，肩线自然下垂，毛边/草编纹理可辨，受风时单侧鼓起";
+            case "斗笠", "面纱", "玉冠", "发冠", "头巾", "发簪" ->
+                    "硬质配件佩于头部，边缘磨损一致，不遮挡眉眼可读区";
+            case "皂靴", "布鞋", "绣鞋", "靴子" ->
+                    "鞋型与鞋底厚度固定，鞋面纹样一致，落地有实感";
+            case "手套", "护腕", "腰带", "披肩", "围巾", "耳坠", "项链" ->
+                    "单一配饰，材质与主服装协调，佩戴位置固定不随镜头漂移";
+            default -> "按原文材质描述，无则用同类服饰最小推导";
+        };
+        String head = desc.isBlank() ? "" : desc + "，";
+        return head + material + "；同一角色跨镜头必须同款同色，换装需显式标注场次";
+    }
+
+    /** 音色清单：原文里描述音质的形容词，去重后按出现次数排序 */
+    public static List<String> voices(String text) {
+        if (text == null || text.isBlank()) return List.of();
+        Map<String, Integer> score = new LinkedHashMap<>();
+        for (String w : VOICE_WORDS) {
+            int c = count(text, w);
+            if (c > 0) score.merge(w, c, Integer::sum);
+        }
+        List<String> names = new ArrayList<>(score.keySet());
+        names.sort((a, b) -> {
+            int c = Integer.compare(score.get(b), score.get(a));
+            return c != 0 ? c : Integer.compare(b.length(), a.length());
+        });
+        return limit(names, 4);
+    }
+
+    /**
+     * 音色资产锚点（写进 characters[].voiceRef）：音高 / 音色 / 语速 / 一致性四条。
+     * 原文没写就明确「最小推导」，不编造嗓音。
+     */
+    public static String voiceAnchor(String character, String text) {
+        // 音色常写在下半句或紧邻的代词句里（「陈默低声说：我知道。他的嗓音清冷」），
+        // 只看含名字的单句会漏，所以取「含名字的句子 + 紧随其后的他/她回指句」作上下文窗。
+        StringBuilder ctx = new StringBuilder();
+        List<String> ss = sentences(text);
+        for (int i = 0; i < ss.size(); i++) {
+            String s = ss.get(i);
+            if (s.contains(character)) {
+                ctx.append(s).append('。');
+            } else if (i > 0 && ss.get(i - 1).contains(character)
+                    && containsAny(s, "他", "她", "其", "嗓音", "声音", "声道")) {
+                ctx.append(s).append('。');
+            }
+        }
+        String context = ctx.length() > 0 ? ctx.toString() : contextOf(character, text);
+        LinkedHashSet<String> uniq = new LinkedHashSet<>();
+        for (String w : VOICE_WORDS) if (context.contains(w)) uniq.add(w);
+        if (uniq.isEmpty()) {
+            return "（原文未描述音色，按角色最小推导：音高 / 音色 / 语速待定）";
+        }
+        return "音色特征：" + String.join("、", limit(new ArrayList<>(uniq), 3))
+                + "；同角色跨镜头音色必须一致，情绪落点跟随台词";
     }
 
     // ==================== 内部工具 ====================
