@@ -1,0 +1,28 @@
+# 统一换行：源码/资源一律 LF；Windows 脚本保留 CRLF。
+# 背景：core.autocrlf=true 的机器上全新检出会变 CRLF，
+# 会让 Maven 解析 pom.xml 头部、以及按 "\n" 切分提示词模板的代码失败。
+* text=auto
+
+*.java   text eol=lf
+*.js     text eol=lf
+*.jsx    text eol=lf
+*.mjs    text eol=lf
+*.json   text eol=lf
+*.md     text eol=lf
+*.txt    text eol=lf
+*.xml    text eol=lf
+*.yml    text eol=lf
+*.yaml   text eol=lf
+*.css    text eol=lf
+*.html   text eol=lf
+*.sh     text eol=lf
+
+*.bat    text eol=crlf
+*.cmd    text eol=crlf
+*.ps1    text eol=crlf
+
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.mp4    binary
+*.exe    binary
