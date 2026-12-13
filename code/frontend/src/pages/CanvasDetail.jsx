@@ -113,6 +113,13 @@ const NODE_META = {
     desc: 'Skill 节点：调用 Skill 中心的能力（MVP 支持文本/图像执行器）。skillId/params/outputs 都存在节点 data 里，随画布落库。',
     next: '下一步：把「剧情/提示词」连到分镜或视频节点',
   },
+  image: {
+    label: '图像', color: '#eab308', icon: ImageIcon,
+    action: '预览大图', hint: '独立图像节点：任意生图结果拖进来，双击看大图',
+    io: { in: ['（无输入，可粘贴图片 URL / 拖入任意节点生成的图）'], out: ['图片'] },
+    desc: '独立图像节点：把资产图 / 帧图 / 板图等任意图片拖到画布即自动建节点；也可粘贴 URL 或上传本地图。点击图片看大图，可作参考图留档或再拖给下游节点。',
+    next: '下一步：右键/删除整理，或把图片作为参考再连到生图节点（需后端规则支持）',
+  },
 }
 
 // 与后端 CanvasGraphService.EDGE_RULES 同表（后端 GET /schema 会覆盖这份兜底）
@@ -238,6 +245,7 @@ function newNode(type, position, extra = {}) {
     : type === 'preview' ? { maxShots: 6 }
     : type === 'render' ? { subtitles: false, tts: false, bgm: '', bgmVolume: 0.25 }
     : type === 'skill' ? { skillId: '', params: {}, outputs: null }
+    : type === 'image' ? { url: '' }
     : {}
   return {
     id: uid(type.slice(0, 2)),
@@ -530,6 +538,7 @@ function CanvasFlow({ canvasId, onNavigate }) {
   })
   // 版本历史抽屉
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [lightbox, setLightbox] = useState(null)   // 画布内大图预览 URL
   const [versions, setVersions] = useState([])
   const [versionsLoading, setVersionsLoading] = useState(false)
   const [restoringId, setRestoringId] = useState(null)
@@ -796,6 +805,7 @@ function CanvasFlow({ canvasId, onNavigate }) {
   useEffect(() => {
     const onKey = (e) => {
       const tag = (e.target?.tagName || '').toLowerCase()
+      if (e.key === 'Escape') { setLightbox(null); return }
       if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return
       if (!(e.ctrlKey || e.metaKey)) return
       const k = e.key.toLowerCase()
@@ -1071,9 +1081,10 @@ function CanvasFlow({ canvasId, onNavigate }) {
     markDirty()
   }, [setNodes, setEdges, snapshot])
 
+  // 画布内大图预览（不再开新标签）：点任意缩略图/资产图弹出，Esc 或点遮罩关闭。
   const openLightbox = useCallback((url) => {
     if (!url) return
-    window.open(url, '_blank')
+    setLightbox(url)
   }, [])
 
   // ---------- 复刻路线（分镜 / 导演节点上的 C/B/A） ----------
@@ -1139,14 +1150,25 @@ function CanvasFlow({ canvasId, onNavigate }) {
     setTimeout(() => fitView({ padding: 0.18, duration: 300 }), 60)
   }, [getNodes, setNodes, setEdges, snapshot, fitView])
 
-  /** 左侧节点面板拖入画布 */
+  /** 拖入画布：左侧节点面板给节点类型；任意图像（资产图/帧图/板图）给图片 URL → 建独立「图像」节点 */
   const onDrop = useCallback((evt) => {
     evt.preventDefault()
+    const p = screenToFlowPosition({ x: evt.clientX, y: evt.clientY })
+    const pos = { x: Math.round(p.x / 16) * 16, y: Math.round(p.y / 16) * 16 }
+    const img = evt.dataTransfer.getData('application/canvas-image')
+    if (img) {
+      snapshot()
+      const n = newNode('image', pos, { url: img })
+      setNodes((ns) => [...ns, n])
+      setSelected(n.id)
+      markDirty()
+      setNotice('已从图片创建「图像」节点')
+      return
+    }
     const type = evt.dataTransfer.getData('application/reactflow')
     if (!type || !NODE_META[type]) return
-    const p = screenToFlowPosition({ x: evt.clientX, y: evt.clientY })
-    addNode(type, { x: Math.round(p.x / 16) * 16, y: Math.round(p.y / 16) * 16 })
-  }, [screenToFlowPosition, addNode])
+    addNode(type, pos)
+  }, [screenToFlowPosition, addNode, snapshot, setNodes, markDirty])
 
   /** 时间线点击：选中节点并居中 */
   const focusNode = useCallback((id) => {
@@ -1530,6 +1552,21 @@ function CanvasFlow({ canvasId, onNavigate }) {
         restoringId={restoringId}
         onClose={() => setHistoryOpen(false)}
         onRestore={restoreVersion} />
+
+      {/* 画布内大图预览：任意缩略图/资产图点击弹出，Esc / 点遮罩 / 点关闭按钮退出 */}
+      {lightbox && (
+        <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-8"
+          onClick={() => setLightbox(null)}>
+          <img src={lightbox} alt="" onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-full object-contain rounded-md shadow-2xl" />
+          <div className="absolute top-4 right-4 flex items-center gap-2">
+            <a href={lightbox} target="_blank" rel="noreferrer"
+              className="px-2 py-1 rounded bg-white/10 text-white/80 text-xs hover:bg-white/20">原始文件</a>
+            <button onClick={() => setLightbox(null)}
+              className="px-2 py-1 rounded bg-white/10 text-white/80 text-xs hover:bg-white/20">关闭 (Esc)</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 
@@ -1815,7 +1852,7 @@ function NodeCreateMenu({ at, onClose, onPick }) {
 /** 左侧节点面板：可拖入画布（HTML5 drag），也可点击在画布左上角新建 */
 function NodePalette({ open, onToggle, onAdd }) {
   if (!open) return null
-  const types = ['text', 'cast', 'storyboard', 'board', 'preview', 'keyframe', 'video', 'render', 'skill']
+  const types = ['text', 'cast', 'storyboard', 'board', 'preview', 'keyframe', 'video', 'render', 'skill', 'image']
   return (
     <aside className="absolute top-12 left-2 bottom-2 z-10 w-[134px] rounded-lg border border-border-default bg-bg-elevated/95 backdrop-blur flex flex-col overflow-hidden">
       <div className="px-2 py-1.5 border-b border-border-default flex items-center gap-1">
@@ -2028,8 +2065,18 @@ function Summary({ text, rows = 2, empty = '（空）' }) {
 
 function Thumb({ url, kind, onOpen }) {
   if (!url) return null
+  // 图像缩略图可拖进画布（落点自动建独立「图像」节点），点击弹画布内大图。
+  const drag = kind !== 'video' ? {
+    draggable: true,
+    onDragStart: (e) => {
+      e.dataTransfer.setData('application/canvas-image', url)
+      e.dataTransfer.effectAllowed = 'copy'
+    },
+  } : {}
   return (
-    <button onClick={onOpen} className="block w-full rounded overflow-hidden border border-border-default bg-bg-elevated">
+    <button onClick={onOpen} {...drag}
+      title="点击看大图，可拖到画布"
+      className="block w-full rounded overflow-hidden border border-border-default bg-bg-elevated">
       {kind === 'video'
         ? <video src={url} className="w-full h-[92px] object-cover" muted preload="metadata" />
         : <img src={url} alt="" className="w-full h-[92px] object-cover" loading="lazy" />}
@@ -2422,7 +2469,15 @@ function CastNode({ id, data, selected, ...p }) {
                       it.state ? `\n状态：${[it.state.holder, it.state.position, it.state.direction, it.state.damaged].filter(Boolean).join('·') || '无'}` : ''}`}
                     className={`px-1 rounded text-[9px] border flex items-center gap-0.5 ${k.tint}`}>
                     {urlOfItem(it)
-                      ? <img src={urlOfItem(it)} alt="" loading="lazy" className="w-4 h-4 rounded object-cover border border-border-default" />
+                      ? <img src={urlOfItem(it)} alt="" loading="lazy" draggable
+                          onDragStart={(e) => {
+                            e.stopPropagation()
+                            e.dataTransfer.setData('application/canvas-image', urlOfItem(it))
+                            e.dataTransfer.effectAllowed = 'copy'
+                          }}
+                          onClick={(e) => { e.stopPropagation(); ctx.onOpenLightbox?.(urlOfItem(it)) }}
+                          title="点击看大图，拖到画布可建独立图像节点"
+                          className="w-4 h-4 rounded object-cover border border-border-default cursor-grab" />
                       : <button
                           onClick={(e) => { e.stopPropagation(); generateCard(k, it) }}
                           disabled={!!genBusy[`${k.kind}:${it.id}`]}
@@ -3070,10 +3125,80 @@ function SkillNode({ id, data, selected, ...p }) {
   )
 }
 
+// ---- image：独立图像节点（任意生图结果可拖入 / 粘贴 URL / 上传，点击看大图） ----
+function ImageNode({ id, data, selected, ...p }) {
+  const ctx = useContextActions({ ...p, id, data })
+  const fileRef = useRef(null)
+  const [busy, setBusy] = useState(false)
+  const url = data.url || ''
+  const fieldCls = 'w-full px-1.5 py-1 rounded bg-bg-elevated border border-border-default text-[10px] text-text-primary'
+  const upload = async (file) => {
+    if (!file) return
+    setBusy(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const r = await axios.post('/api/image/upload', fd, { timeout: 120000 })
+      const u = r.data?.url
+      if (!u) throw new Error('上传接口没有返回 url')
+      ctx.onPatch({ url: u })
+    } catch (e) {
+      ctx.onNotice?.('上传失败：' + (e.response?.data?.error || e.message))
+    } finally { setBusy(false) }
+  }
+  return (
+    <NodeShell id={id} type="image" data={data} selected={selected} {...ctx}
+      handles={{ inputs: [], outputs: [] }}>
+      {url ? (
+        <div className="space-y-1">
+          <img src={url} alt="" draggable
+            onDragStart={(e) => { e.dataTransfer.setData('application/canvas-image', url); e.dataTransfer.effectAllowed = 'copy' }}
+            onClick={() => ctx.onOpenLightbox?.(url)}
+            title="点击看大图；也可再拖到画布别处"
+            className="w-full max-h-[220px] object-contain rounded border border-border-default bg-black/30 cursor-zoom-in" />
+          <div className="flex items-center gap-1">
+            <button onClick={() => ctx.onOpenLightbox?.(url)}
+              className="px-1.5 py-0.5 rounded text-[10px] bg-bg-elevated border border-border-default text-text-secondary hover:text-text-primary flex items-center gap-1">
+              <ZoomIn className="w-3 h-3" /> 看大图
+            </button>
+            <button onClick={() => ctx.onPatch({ url: '' })}
+              className="px-1.5 py-0.5 rounded text-[10px] bg-bg-elevated border border-border-default text-text-secondary hover:text-text-primary">
+              换图
+            </button>
+            <a href={url} target="_blank" rel="noreferrer" className="ml-auto text-[10px] text-text-muted hover:text-text-secondary">
+              原始文件
+            </a>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-1">
+          <input value={data.pendingUrl || ''} placeholder="粘贴图片 URL…"
+            onChange={(e) => ctx.onPatch({ pendingUrl: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Enter' && data.pendingUrl) ctx.onPatch({ url: data.pendingUrl }) }}
+            className={fieldCls} />
+          <div className="flex items-center gap-1">
+            <button onClick={() => data.pendingUrl && ctx.onPatch({ url: data.pendingUrl })}
+              className="px-1.5 py-0.5 rounded text-[10px] bg-bg-elevated border border-border-default text-text-secondary hover:text-text-primary">
+              用这个 URL
+            </button>
+            <button onClick={() => fileRef.current?.click()} disabled={busy}
+              className="px-1.5 py-0.5 rounded text-[10px] bg-bg-elevated border border-border-default text-text-secondary hover:text-text-primary disabled:opacity-50">
+              {busy ? '上传中…' : '上传本地图'}
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" className="hidden"
+              onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
+          </div>
+          <p className="text-[9px] text-text-muted">提示：把任意节点生成的图（资产图 / 帧图 / 板图）直接拖到画布，会自动建这个节点。</p>
+        </div>
+      )}
+    </NodeShell>
+  )
+}
+
 const NODE_COMPONENTS = {
   text: TextNode, storyboard: StoryboardNode, director: StoryboardNode,
   cast: CastNode, board: BoardNode, preview: PreviewNode, keyframe: KeyframeNode, video: VideoNode, render: RenderNode,
-  skill: SkillNode,
+  skill: SkillNode, image: ImageNode,
 }
 
 /**
@@ -3131,7 +3256,7 @@ function useContextActions(_flowProps) {
     canvasStyle: ACTIONS.canvasStyle,
     styleBusy: ACTIONS.styleBusy,
     onDelete: () => ACTIONS.deleteNode(id),
-    onOpenLightbox: () => ACTIONS.openLightbox(_flowProps.data?.outputs?.url),
+    onOpenLightbox: (url) => ACTIONS.openLightbox(url || _flowProps.data?.outputs?.url),
     onNotice: ACTIONS.notice,
     onOpenAssets: ACTIONS.openAssets,
     onPickRoute: (route) => ACTIONS.pickRoute?.(id, route),
@@ -3479,7 +3604,12 @@ function AssetPickerModal({ assets, loading, onClose, onPick }) {
               <button key={it.name} onClick={() => onPick(kind, it)}
                 className="rounded-md bg-bg-elevated border border-border-default hover:border-border-active overflow-hidden text-left">
                 <div className="aspect-video bg-bg-page flex items-center justify-center">
-                  {it.url ? <img src={it.url} alt={it.name} className="w-full h-full object-cover" loading="lazy" />
+                  {it.url ? <img src={it.url} alt={it.name} className="w-full h-full object-cover" loading="lazy" draggable
+                      onDragStart={(e) => {
+                        e.stopPropagation()
+                        e.dataTransfer.setData('application/canvas-image', it.url)
+                        e.dataTransfer.effectAllowed = 'copy'
+                      }} />
                     : <ImageIcon className="w-5 h-5 text-text-muted" />}
                 </div>
                 <div className="p-2">
