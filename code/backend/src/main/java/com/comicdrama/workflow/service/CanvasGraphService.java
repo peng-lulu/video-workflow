@@ -44,30 +44,32 @@ public class CanvasGraphService {
     private static final String FFPROBE = "D:/Program Files/ffmpeg-8.1.1-full_build-shared/bin/ffprobe.exe";
 
     /** 节点类型 → 允许的输入 handle（前端连线校验 + 后端取数顺序都以此为准） */
-    public static final Map<String, List<String>> INPUT_HANDLES = Map.of(
-            "text", List.of(),
-            "cast", List.of("story"),
-            "director", List.of("story", "cast"),
-            "storyboard", List.of("story", "cast"),
-            "board", List.of("shots", "cast"),
-            "preview", List.of("shots", "cast"),
-            "keyframe", List.of("shot", "cast", "prompt"),
-            "video", List.of("firstFrame", "shot", "cast", "prompt", "board"),
-            "render", List.of("clips"),
-            "skill", List.of("story", "prompt", "image", "cast")
+    public static final Map<String, List<String>> INPUT_HANDLES = Map.ofEntries(
+            Map.entry("text", List.of()),
+            Map.entry("cast", List.of("story")),
+            Map.entry("director", List.of("story", "cast")),
+            Map.entry("storyboard", List.of("story", "cast")),
+            Map.entry("board", List.of("shots", "cast")),
+            Map.entry("preview", List.of("shots", "cast")),
+            Map.entry("keyframe", List.of("shot", "cast", "prompt", "image")),
+            Map.entry("video", List.of("firstFrame", "shot", "cast", "prompt", "board", "image")),
+            Map.entry("render", List.of("clips")),
+            Map.entry("skill", List.of("story", "prompt", "image", "cast")),
+            Map.entry("image", List.of("cast"))
     );
 
-    public static final Map<String, List<String>> OUTPUT_HANDLES = Map.of(
-            "text", List.of("story"),
-            "cast", List.of("cast"),
-            "director", List.of("shots"),
-            "storyboard", List.of("shots"),
-            "board", List.of("board"),
-            "preview", List.of("preview"),
-            "keyframe", List.of("image", "prompt"),
-            "video", List.of("video"),
-            "render", List.of("film"),
-            "skill", List.of("story", "prompt", "image")
+    public static final Map<String, List<String>> OUTPUT_HANDLES = Map.ofEntries(
+            Map.entry("text", List.of("story")),
+            Map.entry("cast", List.of("cast")),
+            Map.entry("director", List.of("shots")),
+            Map.entry("storyboard", List.of("shots")),
+            Map.entry("board", List.of("board")),
+            Map.entry("preview", List.of("preview")),
+            Map.entry("keyframe", List.of("image", "prompt")),
+            Map.entry("video", List.of("video")),
+            Map.entry("render", List.of("film")),
+            Map.entry("skill", List.of("story", "prompt", "image")),
+            Map.entry("image", List.of("pic"))
     );
 
     /**
@@ -105,7 +107,12 @@ public class CanvasGraphService {
             rule("skill", "story", "storyboard", "story"),
             rule("skill", "story", "director", "story"),
             rule("skill", "prompt", "video", "prompt"),
-            rule("skill", "image", "video", "firstFrame")
+            rule("skill", "image", "video", "firstFrame"),
+            // 图像节点：资产台账 → 一张资产图一个节点；图像 → 帧图/视频/Skill 作参考图
+            rule("cast", "cast", "image", "cast"),
+            rule("image", "pic", "keyframe", "image"),
+            rule("image", "pic", "video", "image"),
+            rule("image", "pic", "skill", "image")
     );
 
     private static Map<String, String> rule(String st, String sh, String tt, String th) {
@@ -1070,6 +1077,7 @@ public class CanvasGraphService {
                 case "video" -> outputs = runVideo(graph, node, data);
                 case "render" -> outputs = runRender(graph, node, data);
                 case "skill" -> outputs = runSkill(graph, node, data);
+                case "image" -> outputs = runImage(node, data);
                 default -> throw new IllegalArgumentException("未知节点类型: " + type);
             }
             ((ObjectNode) node).set("outputs", objectMapper.valueToTree(outputs));
@@ -1571,6 +1579,11 @@ public class CanvasGraphService {
         }
         String model = data.path("model").asText("");
         List<String> refs = asStringList(inj.get("refImages"));
+        // 上游「图像」节点的图 → 追加参考图（与 cast 卡片图并列，去重）
+        for (JsonNode src : upstream(graph, nodeId, "image")) {
+            String u = src.path("outputs").path("url").asText("");
+            if (!u.isBlank() && !refs.contains(u)) refs.add(u);
+        }
         // 接线自检：dryRun 只组装请求、不调生图（不耗额度），用来核对连续性继承是否真的进了提示词
         if (data.path("dryRun").asBoolean(false)) {
             Map<String, Object> dry = new LinkedHashMap<>();
@@ -1679,6 +1692,11 @@ public class CanvasGraphService {
         }
         // 板图参考：上游 board 节点的板图加入参考图（排在首帧/资产之后）
         List<String> refs = new ArrayList<>(asStringList(inj.get("refImages")));
+        // 上游「图像」节点的图 → 追加参考图（与 cast 卡片图并列，去重）
+        for (JsonNode src : upstream(graph, nodeId, "image")) {
+            String u = src.path("outputs").path("url").asText("");
+            if (!u.isBlank() && !refs.contains(u)) refs.add(u);
+        }
         List<String> boardRefs = new ArrayList<>();
         for (JsonNode src : upstream(graph, nodeId, "board")) {
             String u = src.path("outputs").path("url").asText("");
@@ -2075,6 +2093,20 @@ public class CanvasGraphService {
         }
         return "";
     }
+    /**
+     * 图像节点：独立留档的图片（资产图/帧图/板图）。不调模型，只把 data.url 原样转成 outputs，
+     * 下游帧图/视频通过 image 输入 handle 取它的 url 作参考图。
+     */
+    private Map<String, Object> runImage(JsonNode node, ObjectNode data) {
+        String url = data.path("url").asText("");
+        if (url.isBlank()) throw new IllegalArgumentException("图像节点还没有图片：粘贴 URL、上传或从上游拖入");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("url", url);
+        out.put("pic", url);
+        out.put("title", data.path("title").asText("图像"));
+        return out;
+    }
+
     /**
      * Skill 节点：读 data.skillId + data.params，上游 story/prompt/image 注入缺失参数，
      * 调 SkillRunService 同步执行（MVP 只允许文本/图像），产物写回节点 outputs。

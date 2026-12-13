@@ -116,9 +116,9 @@ const NODE_META = {
   image: {
     label: '图像', color: '#eab308', icon: ImageIcon,
     action: '预览大图', hint: '独立图像节点：任意生图结果拖进来，双击看大图',
-    io: { in: ['（无输入，可粘贴图片 URL / 拖入任意节点生成的图）'], out: ['图片'] },
-    desc: '独立图像节点：把资产图 / 帧图 / 板图等任意图片拖到画布即自动建节点；也可粘贴 URL 或上传本地图。点击图片看大图，可作参考图留档或再拖给下游节点。',
-    next: '下一步：右键/删除整理，或把图片作为参考再连到生图节点（需后端规则支持）',
+    io: { in: ['资产台账', '（也可粘贴图片 URL / 上传本地图）'], out: ['图片'] },
+    desc: '独立图像节点：一张资产图 / 帧图 / 板图 = 一个节点，上连资产台账、下连帧图/视频/Skill 作参考图；也可粘贴 URL 或上传本地图。点击图片看大图。',
+    next: '下一步：连到帧图/视频节点的「图片」输入，出片时自动加入参考图',
   },
 }
 
@@ -154,6 +154,11 @@ const EDGE_RULES = [
   { sourceType: 'skill', sourceHandle: 'story', targetType: 'director', targetHandle: 'story' },
   { sourceType: 'skill', sourceHandle: 'prompt', targetType: 'video', targetHandle: 'prompt' },
   { sourceType: 'skill', sourceHandle: 'image', targetType: 'video', targetHandle: 'firstFrame' },
+  // 图像节点：资产台账 → 独立图像节点（一张资产图一个节点），图像 → 帧图/视频/Skill 作参考
+  { sourceType: 'cast', sourceHandle: 'cast', targetType: 'image', targetHandle: 'cast' },
+  { sourceType: 'image', sourceHandle: 'pic', targetType: 'keyframe', targetHandle: 'image' },
+  { sourceType: 'image', sourceHandle: 'pic', targetType: 'video', targetHandle: 'image' },
+  { sourceType: 'image', sourceHandle: 'pic', targetType: 'skill', targetHandle: 'image' },
 ]
 
 const INPUT_HANDLES = {
@@ -161,20 +166,22 @@ const INPUT_HANDLES = {
   storyboard: ['story', 'cast'], director: ['story', 'cast'],
   board: ['shots', 'cast'],
   preview: ['shots', 'cast'],
-  keyframe: ['shot', 'cast', 'prompt'],
-  video: ['firstFrame', 'shot', 'cast', 'prompt', 'board'],
+  keyframe: ['shot', 'cast', 'prompt', 'image'],
+  video: ['firstFrame', 'shot', 'cast', 'prompt', 'board', 'image'],
   render: ['clips'],
   skill: ['story', 'prompt', 'image', 'cast'],
+  image: ['cast'],
 }
 const OUTPUT_HANDLES = {
   text: ['story'], cast: ['cast'],
   storyboard: ['shots'], director: ['shots'], board: ['board'], preview: ['preview'],
   keyframe: ['image', 'prompt'], video: ['video'], render: ['film'],
   skill: ['story', 'prompt', 'image'],
+  image: ['pic'],
 }
 const HANDLE_LABEL = {
   story: '剧情', cast: '资产', shots: '镜列表', shot: '本镜', prompt: '提示词',
-  image: '帧图', firstFrame: '首帧', board: '板图', preview: '预演', video: '视频', clips: '片段', film: '成片',
+  image: '帧图', firstFrame: '首帧', board: '板图', preview: '预演', video: '视频', clips: '片段', film: '成片', pic: '图片',
 }
 
 const STATUS_META = {
@@ -1087,6 +1094,25 @@ function CanvasFlow({ canvasId, onNavigate }) {
     setLightbox(url)
   }, [])
 
+  /** 资产图 → 独立图像节点：放在源节点右侧并自动连线（cast → image） */
+  const spawnImageNode = useCallback((url, fromNodeId) => {
+    if (!url) { setNotice('这条资产还没有图：先在节点里点「生成」'); return }
+    snapshot()
+    const src = getNodes().find((n) => n.id === fromNodeId)
+    const pos = src
+      ? { x: Math.round(((src.position?.x || 0) + 340) / 16) * 16, y: Math.round((src.position?.y || 0) / 16) * 16 }
+      : { x: 0, y: 0 }
+    const n = newNode('image', pos, { url })
+    const nextNodes = [...stateRef.current.nodes, n]
+    setNodes(nextNodes)
+    if (src) {
+      setEdges((es) => [...es, decorateEdge(
+        { id: uid('e'), source: src.id, sourceHandle: 'cast', target: n.id, targetHandle: 'cast' }, nextNodes)])
+    }
+    setSelected(n.id)
+    markDirty()
+  }, [getNodes, setNodes, setEdges, snapshot, markDirty])
+
   // ---------- 复刻路线（分镜 / 导演节点上的 C/B/A） ----------
 
   /** 选中路线：写进节点 data.route（随图落库），并提示该路线的后续动作 */
@@ -1255,6 +1281,7 @@ function CanvasFlow({ canvasId, onNavigate }) {
     deleteNode,
     pickRoute,
     appendRouteNodes,
+    spawnImageNode,
     applyStyle,
     canvasStyle,
     styleBusy,
@@ -2014,6 +2041,30 @@ function NodeShell({ id, type, data, selected, children, onAction, onRunChain, o
         </div>
       )}
 
+      {/* 来源追溯：这个节点吃的是哪几个上游节点的哪个输出（板图/视频/帧图都看得见） */}
+      {(() => {
+        const ups = (ACTIONS.edges || []).filter((e) => e.target === id)
+        if (!ups.length) return null
+        const byId = new Map((ACTIONS.nodes || []).map((n) => [n.id, n]))
+        return (
+          <div className="mx-2.5 mt-1 flex flex-wrap items-center gap-0.5">
+            <span className="text-[8px] text-text-muted">← 上游</span>
+            {ups.slice(0, 6).map((e) => {
+              const s = byId.get(e.source)
+              if (!s) return null
+              const label = `${s.data?.title || NODE_META[s.type]?.label || s.type}·${HANDLE_LABEL[e.sourceHandle] || e.sourceHandle || ''}`
+              return (
+                <span key={e.id} title={`${s.id} ${label} → ${HANDLE_LABEL[e.targetHandle] || e.targetHandle || ''}`}
+                  className="px-1 rounded text-[8px] border border-border-default bg-bg-elevated text-text-secondary truncate max-w-[110px]">
+                  {label}
+                </span>
+              )
+            })}
+            {ups.length > 6 && <span className="text-[8px] text-text-muted">+{ups.length - 6}</span>}
+          </div>
+        )
+      })()}
+
       <div className="px-2.5 py-1.5 space-y-1.5">
         {children}
         {data?.next && (
@@ -2465,9 +2516,23 @@ function CastNode({ id, data, selected, ...p }) {
                 {items.length === 0 && <span className="text-[9px] text-text-muted">（空）</span>}
                 {items.map((it) => (
                   <span key={it.id}
-                    title={`${it.id} ${it.name}\n${it.identity || it.anchor || ''}\n参考图：${urlOfItem(it) || '缺失'}${
-                      it.state ? `\n状态：${[it.state.holder, it.state.position, it.state.direction, it.state.damaged].filter(Boolean).join('·') || '无'}` : ''}`}
-                    className={`px-1 rounded text-[9px] border flex items-center gap-0.5 ${k.tint}`}>
+                    draggable
+                    onDragStart={(e) => {
+                      const u = urlOfItem(it)
+                      if (!u) { e.preventDefault(); return }
+                      e.stopPropagation()
+                      e.dataTransfer.setData('application/canvas-image', u)
+                      e.dataTransfer.effectAllowed = 'copy'
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      const u = urlOfItem(it)
+                      if (u) ctx.onOpenLightbox?.(u)
+                      else ctx.onNotice?.('这条资产还没有图：点「生成」出图')
+                    }}
+                    title={`${it.id} ${it.name}\n${it.identity || it.anchor || ''}\n参考图：${urlOfItem(it) || '缺失（点「生成」出图）'}${
+                      it.state ? `\n状态：${[it.state.holder, it.state.position, it.state.direction, it.state.damaged].filter(Boolean).join('·') || '无'}` : ''}\n点击看原图 · 拖到画布建独立节点`}
+                    className={`px-1 rounded text-[9px] border flex items-center gap-0.5 cursor-grab ${k.tint}`}>
                     {urlOfItem(it)
                       ? <img src={urlOfItem(it)} alt="" loading="lazy" draggable
                           onDragStart={(e) => {
@@ -2486,6 +2551,11 @@ function CastNode({ id, data, selected, ...p }) {
                           {genBusy[`${k.kind}:${it.id}`] ? '…' : '生成'}
                         </button>}
                     <span className="font-mono opacity-70">{it.id}</span>{it.name}
+                    {urlOfItem(it) && (
+                      <button onClick={(e) => { e.stopPropagation(); ctx.onSpawnImage?.(urlOfItem(it)) }}
+                        title="建独立图像节点（自动连到本台账）"
+                        className="px-0.5 rounded text-[8px] bg-black/20 hover:bg-black/40 border border-white/10">⧉</button>
+                    )}
                   </span>
                 ))}
               </div>
@@ -3148,7 +3218,7 @@ function ImageNode({ id, data, selected, ...p }) {
   }
   return (
     <NodeShell id={id} type="image" data={data} selected={selected} {...ctx}
-      handles={{ inputs: [], outputs: [] }}>
+      handles={{ inputs: ['cast'], outputs: ['pic'] }}>
       {url ? (
         <div className="space-y-1">
           <img src={url} alt="" draggable
@@ -3220,6 +3290,7 @@ let ACTIONS = {
   openAssets: () => {},
   pickRoute: () => {},
   appendRouteNodes: () => {},
+  spawnImageNode: () => {},
   applyStyle: async () => null,
   canvasStyle: null,
   styleBusy: false,
@@ -3261,6 +3332,7 @@ function useContextActions(_flowProps) {
     onOpenAssets: ACTIONS.openAssets,
     onPickRoute: (route) => ACTIONS.pickRoute?.(id, route),
     onAppendRouteNodes: () => ACTIONS.appendRouteNodes?.(id, _flowProps.data?.route),
+    onSpawnImage: (url) => ACTIONS.spawnImageNode?.(url, id),
     upstreamShots, hasCastEdge, upstreamFirstFrame, upstreamBoard, upstreamVideoCount,
   }
 }
