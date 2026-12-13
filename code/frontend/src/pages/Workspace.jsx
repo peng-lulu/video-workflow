@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Plus, Folder, Play, Clock, Trash2, Edit3, ChevronRight, Sparkles, Upload, FileText, Wand2, X, Package, Loader2, Rocket, ImageIcon } from 'lucide-react'
+import { Plus, Folder, Play, Clock, Trash2, ChevronRight, Sparkles, Upload, FileText, Wand2, X, Package, Loader2, Rocket, ImageIcon } from 'lucide-react'
 import axios from 'axios'
 import { useTaskProgress } from '../hooks/useTaskProgress'
 import BatchProgress from '../components/BatchProgress'
@@ -250,18 +250,11 @@ export default function Workspace({ onNavigate, onSelectProject }) {
             </button>
             <button
               onClick={() => setShowBatchModal(true)}
-              className="px-4 h-9 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all duration-200 bg-gradient-to-r from-amber-500 to-orange-500 text-text-inverse hover:scale-105"
+              className="px-3 h-9 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors duration-200 text-text-muted hover:text-text-primary hover:bg-bg-surface"
               title="Sub-step 进度演示（参考 Pavo X steps）"
             >
-              <Rocket className="w-4 h-4" />
+              <Rocket className="w-3.5 h-3.5" />
               批量生成 Demo
-            </button>
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="px-4 h-9 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-all duration-200 bg-primary-muted text-primary hover:bg-primary/20"
-            >
-              <Plus className="w-4 h-4" />
-              新建项目
             </button>
           </div>
         </div>
@@ -288,14 +281,7 @@ export default function Workspace({ onNavigate, onSelectProject }) {
             <div className="col-span-full flex flex-col items-center justify-center py-16">
               <Folder className="w-16 h-16 text-text-muted mb-4" />
               <h3 className="text-lg font-semibold text-text-primary mb-2">暂无项目</h3>
-              <p className="text-sm text-text-secondary mb-4">点击上方按钮创建你的第一个项目</p>
-              <button 
-                onClick={() => setShowCreateModal(true)}
-                className="px-6 py-3 rounded-lg font-medium flex items-center gap-2 bg-primary text-text-inverse"
-              >
-                <Sparkles className="w-4 h-4" />
-                立即创建
-              </button>
+              <p className="text-sm text-text-secondary">点上方「创建新项目」卡片，或直接用「AI 一句话创作」生成需求卡</p>
             </div>
           ) : (
             projects.map((project) => (
@@ -337,13 +323,6 @@ export default function Workspace({ onNavigate, onSelectProject }) {
                       title="资产库"
                     >
                       <Package className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => onSelectProject(project)}
-                      className="w-7 h-7 rounded-md flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-all"
-                      title="编辑"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => {

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Sparkles, ChevronRight, Save, User, MapPin, Package, Upload, RefreshCw, Film, Music, FileText, Edit3, Check, X as XIcon, RotateCw, Eye, Link as LinkIcon, Trash2 } from 'lucide-react'
 import axios from 'axios'
 import Lightbox from '../components/Lightbox'
-import ModelToggle from '../components/ModelToggle'
+import { useAiModel } from '../hooks/useAiModel'
 import { uploadToPicGo, readFileAsDataURI } from '../utils/picgo'
 
 // 4 类图像尺寸
@@ -50,7 +50,7 @@ async function urlToBase64(url) {
 }
 
 export default function AssetExtraction({ currentProject, onNavigate, onSave }) {
-  const [aiModel, setAiModel] = useState('doubao')
+  const { aiModel } = useAiModel()
   const [storyContent, setStoryContent] = useState('')
   const [assetsData, setAssetsData] = useState(null)
   // imageMap 数据结构：
@@ -1301,7 +1301,6 @@ export default function AssetExtraction({ currentProject, onNavigate, onSave }) 
               <h1 className="text-xl font-bold text-text-primary mb-1">素材提取</h1>
               <div className="flex items-center gap-2 mb-4">
                 <p className="text-xs text-text-secondary">AI智能解析，生成视觉/听觉素材清单</p>
-                <ModelToggle aiModel={aiModel} setAiModel={setAiModel} />
               </div>
 
               <div className="p-4 rounded-xl bg-bg-surface border border-border-default mb-3">

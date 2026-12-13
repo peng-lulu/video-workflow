@@ -2,11 +2,17 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import axios from 'axios'
 import {
   LayoutTemplate, Film, Image as ImageIcon, Play, Loader2, X,
-  Sparkles, AlertCircle, CheckCircle2, Clapperboard, Clock, Monitor,
+  Sparkles, AlertCircle, CheckCircle2, Clock, Monitor,
+  Plus, Pencil, Trash2, MessageSquare, SlidersHorizontal,
 } from 'lucide-react'
+import TemplateChatPanel from '../components/TemplateChatPanel'
+import TemplateAuthoringModal from '../components/TemplateAuthoringModal'
+import TemplateCreatorModal from '../components/TemplateCreatorModal'
 
 const POLL_INTERVAL = 2000        // 2s
 const POLL_MAX_MS = 5 * 60 * 1000  // 最长 5 分钟
+
+const DEFAULT_CATEGORIES = ['空间与运镜', '图片与转场', '数字与图表', '语义结构', '文字与标题']
 
 // 模板 still 预览图：由后端 /templates/openmotion/** 静态映射提供，
 // catalog.preview 为相对路径（如 "brand-stripe/preview.png"）。
@@ -79,28 +85,32 @@ function TemplateThumb({ url, videoUrl, className = '' }) {
 }
 
 /**
- * 模板市场页（W2）
+ * 模板市场 / 模板工作台
  *
- * 浏览本地模板库 → 选模板 → 填文案 → 一键出片 → 在线播放。
- * - 挂载时 GET /api/templates/openmotion 拉 catalog
- * - 点击卡片 → 详情面板按 fields 渲染表单
- * - 生成 → POST /api/video/localtemplate/render → 轮询 GET /api/task/{taskId}
- * - 完成播放 / 失败红条 / 400·503 结构化错误显示在表单下方
+ * - 五类分类 + 标签 + 搜索
+ * - 我的模板：新建 / 派生 / 编辑 / 删除（TemplateAuthoringModal）
+ * - 模板详情：表单出片 + 对话出片（TemplateChatPanel）
  */
 export default function TemplateMarket() {
   const [templates, setTemplates] = useState([])
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
 
   const [selected, setSelected] = useState(null)   // 当前选中模板
+  const [panelMode, setPanelMode] = useState('form') // form | chat
   const [formValues, setFormValues] = useState({})
+  const [formImages, setFormImages] = useState([])   // 真图素材（data URL 数组）
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState(null) // 400/503 结构化错误
 
   const [task, setTask] = useState(null)           // { taskId, status, done, total, currentStep, error, results }
   const [resultVideo, setResultVideo] = useState(null) // { url, fileName, size }
   const [tagFilter, setTagFilter] = useState('')       // 风格标签筛选
+  const [categoryFilter, setCategoryFilter] = useState('')
   const [searchText, setSearchText] = useState('')     // 名称/ID/标签搜索
+  const [authoring, setAuthoring] = useState(null)     // null | { template }
+  const [creating, setCreating] = useState(false)      // 一站式新建模板
 
   const allTags = useMemo(
     () => [...new Set(templates.flatMap((t) => t.styleTags || []))].sort(),
@@ -109,39 +119,38 @@ export default function TemplateMarket() {
   const filteredTemplates = useMemo(() => {
     const q = searchText.trim().toLowerCase()
     return templates.filter((t) => {
+      if (categoryFilter && t.category !== categoryFilter) return false
       if (tagFilter && !(t.styleTags || []).includes(tagFilter)) return false
       if (!q) return true
-      const hay = [t.name, t.id, ...(t.styleTags || [])].join(' ').toLowerCase()
+      const hay = [t.name, t.id, t.category, t.useCase, ...(t.styleTags || [])].join(' ').toLowerCase()
       return hay.includes(q)
     })
-  }, [templates, tagFilter, searchText])
+  }, [templates, tagFilter, categoryFilter, searchText])
 
   const pollTimer = useRef(null)
   const pollStart = useRef(0)
 
-  // 挂载时拉 catalog
-  useEffect(() => {
-    let cancelled = false
+  const fetchCatalog = () => {
     setLoading(true)
     axios.get('/api/templates/openmotion', { timeout: 15000 })
       .then((res) => {
-        if (cancelled) return
         setTemplates(res.data?.templates || [])
+        if (res.data?.categories?.length) setCategories(res.data.categories)
         setLoadError(null)
       })
-      .catch((e) => {
-        if (cancelled) return
-        setLoadError(e.response?.data?.error || e.message || '加载模板目录失败')
-      })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [])
+      .catch((e) => setLoadError(e.response?.data?.error || e.message || '加载模板目录失败'))
+      .finally(() => setLoading(false))
+  }
+
+  // 挂载时拉 catalog
+  useEffect(() => { fetchCatalog() }, [])
 
   // 卸载时清轮询
   useEffect(() => () => { if (pollTimer.current) clearTimeout(pollTimer.current) }, [])
 
   const openTemplate = (tpl) => {
     setSelected(tpl)
+    setPanelMode('form')
     setFormError(null)
     setTask(null)
     setResultVideo(null)
@@ -213,6 +222,7 @@ export default function TemplateMarket() {
       const res = await axios.post('/api/video/localtemplate/render', {
         templateId: selected.id,
         texts,
+        images: formImages,
       }, { timeout: 15000 })
       const taskId = res.data?.taskId
       if (!taskId) throw new Error('未获取到 taskId')
@@ -226,6 +236,22 @@ export default function TemplateMarket() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const handleDelete = async (tpl) => {
+    if (!window.confirm(`删除模板「${tpl.name}」？该操作不可恢复。`)) return
+    try {
+      await axios.delete(`/api/templates/openmotion/${tpl.id}`, { timeout: 15000 })
+      if (selected?.id === tpl.id) closePanel()
+      fetchCatalog()
+    } catch (e) {
+      window.alert(e.response?.data?.message || e.message || '删除失败')
+    }
+  }
+
+  const handleSaved = () => {
+    setAuthoring(null)
+    fetchCatalog()
   }
 
   const renderBadge = (tpl) => {
@@ -255,14 +281,30 @@ export default function TemplateMarket() {
     <div className="min-h-screen pt-16 bg-bg-page">
       <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
         {/* 标题 */}
-        <div className="mb-6">
-          <h1 className="text-2xl lg:text-3xl font-bold text-text-primary flex items-center gap-2">
-            <LayoutTemplate className="w-7 h-7 text-primary" />
-            模板市场
-          </h1>
-          <p className="text-text-secondary text-sm mt-1">
-            浏览本地模板库，选模板 → 填文案 → 一键出片，零云端依赖
-          </p>
+        <div className="mb-6 flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h1 className="text-2xl lg:text-3xl font-bold text-text-primary flex items-center gap-2">
+              <LayoutTemplate className="w-7 h-7 text-primary" />
+              模板工作台
+            </h1>
+            <p className="text-text-secondary text-sm mt-1">
+              做模板 → 选模板 → 对话说内容 → 一键出片，零云端依赖
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setCreating(true)}
+              className="px-4 py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-primary to-[#8b5cf6] text-text-inverse flex items-center gap-1.5 hover:scale-[1.02] transition-transform"
+            >
+              <Sparkles className="w-4 h-4" /> 一站式新建
+            </button>
+            <button
+              onClick={() => setAuthoring({ template: null })}
+              className="px-4 py-2 rounded-xl text-sm font-semibold bg-bg-surface border border-border-default text-text-primary flex items-center gap-1.5 hover:border-border-hover transition-colors"
+            >
+              <Plus className="w-4 h-4" /> 新建模板
+            </button>
+          </div>
         </div>
 
         {/* 加载 / 错误 */}
@@ -277,17 +319,38 @@ export default function TemplateMarket() {
           </div>
         )}
 
-        {/* 风格筛选 + 搜索 */}
+        {/* 分类 + 风格筛选 + 搜索 */}
         {!loading && !loadError && (
           <div className="mb-4 space-y-2">
             <div className="flex items-center gap-2 flex-wrap">
               <input
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="搜索模板名 / ID / 标签…"
+                placeholder="搜索模板名 / ID / 标签 / 场景…"
                 className="px-3 py-1.5 rounded-md bg-bg-surface border border-border-default text-sm text-text-primary w-64 focus:outline-none focus:border-primary"
               />
               <span className="text-xs text-text-muted">{filteredTemplates.length} / {templates.length} 个模板</span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                onClick={() => setCategoryFilter('')}
+                className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors ${
+                  categoryFilter === '' ? 'bg-primary text-white border-primary' : 'bg-bg-surface text-text-secondary border-border-default hover:text-text-primary'
+                }`}
+              >
+                全部分类
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  onClick={() => setCategoryFilter(categoryFilter === cat ? '' : cat)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors ${
+                    categoryFilter === cat ? 'bg-primary text-white border-primary' : 'bg-bg-surface text-text-secondary border-border-default hover:text-text-primary'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
@@ -296,7 +359,7 @@ export default function TemplateMarket() {
                   tagFilter === '' ? 'bg-primary text-white border-primary' : 'bg-bg-surface text-text-secondary border-border-default hover:text-text-primary'
                 }`}
               >
-                全部
+                全部标签
               </button>
               {allTags.map((tag) => (
                 <button
@@ -317,20 +380,48 @@ export default function TemplateMarket() {
         {!loading && !loadError && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {filteredTemplates.map((tpl) => (
-              <button
+              <div
                 key={tpl.id}
                 onClick={() => openTemplate(tpl)}
-                className={`text-left p-4 rounded-xl bg-bg-surface border transition-all duration-150 hover:border-border-hover hover:bg-bg-elevated ${
+                className={`relative cursor-pointer text-left p-4 rounded-xl bg-bg-surface border transition-all duration-150 hover:border-border-hover hover:bg-bg-elevated ${
                   selected?.id === tpl.id ? 'border-primary ring-1 ring-primary/40' : 'border-border-default'
                 }`}
               >
+                {/* 我的模板操作 */}
+                {tpl.editable && (
+                  <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setAuthoring({ template: tpl }) }}
+                      className="w-6 h-6 rounded-md bg-black/40 text-white/80 hover:text-white hover:bg-black/60 flex items-center justify-center"
+                      aria-label="编辑模板"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleDelete(tpl) }}
+                      className="w-6 h-6 rounded-md bg-black/40 text-white/80 hover:text-red-400 hover:bg-black/60 flex items-center justify-center"
+                      aria-label="删除模板"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
                 {/* still 预览缩略图 */}
                 {cardThumb(tpl)}
                 <div className="mb-2">
-                  <h3 className="font-semibold text-text-primary leading-snug mb-1">{tpl.name}</h3>
-                  {renderBadge(tpl)}
+                  <h3 className="font-semibold text-text-primary leading-snug mb-1 pr-12">{tpl.name}</h3>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {renderBadge(tpl)}
+                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-bg-elevated text-text-secondary border border-border-default">
+                      {tpl.category}
+                    </span>
+                    {tpl.editable && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] bg-primary-muted text-primary">我的</span>
+                    )}
+                  </div>
                 </div>
-                <p className="text-[11px] text-text-muted mb-2 font-mono">{tpl.id}</p>
+                <p className="text-[11px] text-text-muted mb-2 font-mono truncate">{tpl.id}</p>
+                {tpl.useCase && <p className="text-[11px] text-text-secondary mb-2 line-clamp-1">{tpl.useCase}</p>}
                 {/* 风格标签 */}
                 <div className="flex flex-wrap gap-1 mb-3">
                   {(tpl.styleTags || []).slice(0, 4).map((tag) => (
@@ -352,7 +443,7 @@ export default function TemplateMarket() {
                     </span>
                   )}
                 </div>
-              </button>
+              </div>
             ))}
             {filteredTemplates.length === 0 && (
               <div className="col-span-full p-8 text-center text-sm text-text-secondary">
@@ -367,11 +458,11 @@ export default function TemplateMarket() {
       {selected && (
         <div className="fixed inset-0 z-modal flex justify-end">
           <div className="absolute inset-0 bg-black/50" onClick={closePanel} />
-          <div className="relative w-full sm:w-[480px] h-full bg-bg-page border-l border-border-default overflow-y-auto">
+          <div className="relative w-full sm:w-[520px] h-full bg-bg-page border-l border-border-default overflow-y-auto">
             <div className="sticky top-0 z-10 bg-bg-overlay/90 backdrop-blur-md border-b border-border-default px-5 py-4 flex items-center justify-between">
               <div>
                 <h2 className="font-semibold text-text-primary">{selected.name}</h2>
-                <p className="text-[11px] text-text-muted font-mono">{selected.id}</p>
+                <p className="text-[11px] text-text-muted font-mono">{selected.id} · {selected.category}</p>
               </div>
               <button onClick={closePanel} className="w-8 h-8 rounded-full flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-surface" aria-label="关闭">
                 <X className="w-4 h-4" />
@@ -379,108 +470,186 @@ export default function TemplateMarket() {
             </div>
 
             <div className="p-5 space-y-4">
-              {/* 详情预览：hover 卡片缩略图的放大版（同图，详情里默认展示） */}
+              {/* 详情预览 */}
               {previewUrl(selected) && (
                 <TemplateThumb url={previewUrl(selected)} videoUrl={previewVideoUrl(selected)} />
               )}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 {renderBadge(selected)}
                 <span className="text-[11px] text-text-muted">
                   {selected.render?.width}×{selected.render?.height}
                   {selected.render?.fps ? ` · ${selected.render.fps}fps` : ''}
                   {selected.render?.duration != null ? ` · ${Number(selected.render.duration).toFixed(1)}s` : ''}
                 </span>
+                {selected.useCase && <span className="text-[11px] text-text-secondary">· {selected.useCase}</span>}
               </div>
 
-              {/* 表单 */}
-              <div className="space-y-3">
-                {(selected.fields || []).map((f) => (
-                  <label key={f.name} className="block">
-                    <span className="flex items-center gap-1 text-xs font-medium text-text-secondary mb-1">
-                      {f.label || f.name}
-                      {f.required && <span className="text-red-400">*</span>}
-                    </span>
-                    <input
-                      type="text"
-                      value={formValues[f.name] ?? ''}
-                      onChange={(e) => setFormValues((v) => ({ ...v, [f.name]: e.target.value }))}
-                      placeholder={f.default ? String(f.default).replace(/<[^>]+>/g, '') : `输入 ${f.label || f.name}`}
-                      className="w-full px-3 py-2 rounded-lg bg-bg-surface border border-border-default text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary"
-                    />
-                  </label>
-                ))}
-                {(selected.fields || []).length === 0 && (
-                  <p className="text-xs text-text-muted">该模板无可配置文案字段，直接生成即可。</p>
-                )}
+              {/* 模式切换 */}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-bg-surface border border-border-default">
+                <button
+                  onClick={() => setPanelMode('form')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${
+                    panelMode === 'form' ? 'bg-primary text-text-inverse' : 'text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" /> 表单填参
+                </button>
+                <button
+                  onClick={() => setPanelMode('chat')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${
+                    panelMode === 'chat' ? 'bg-primary text-text-inverse' : 'text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" /> 对话出片
+                </button>
               </div>
 
-              {/* 生成按钮 */}
-              <button
-                onClick={handleGenerate}
-                disabled={busy}
-                className="w-full px-5 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 bg-gradient-to-r from-primary to-[#8b5cf6] text-text-inverse hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-              >
-                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {busy ? '生成中…' : '生成视频'}
-              </button>
+              {panelMode === 'chat' ? (
+                <TemplateChatPanel
+                  template={selected}
+                  initialTexts={formValues}
+                  onTextsChange={setFormValues}
+                />
+              ) : (
+                <>
+                  {/* 表单 */}
+                  <div className="space-y-3">
+                    {/* 真图素材（raster）：注入 __IMG_n__ 占位，与 texts 同路渲染 */}
+                    <div className="mb-3">
+                      <span className="flex items-center gap-1 text-xs font-medium text-text-secondary mb-1">
+                        真图素材（可选 · 多张）
+                      </span>
+                      <input type="file" accept="image/png,image/jpeg,image/webp" multiple
+                        onChange={(e) => {
+                          const files = [...(e.target.files || [])]
+                          files.forEach((file) => {
+                            const rd = new FileReader()
+                            rd.onload = () => setFormImages((arr) => [...arr, String(rd.result)])
+                            rd.readAsDataURL(file)
+                          })
+                          e.target.value = ''
+                        }}
+                        className="block w-full text-xs text-text-secondary file:mr-2 file:px-2 file:py-1 file:rounded file:border-0 file:bg-bg-elevated file:text-text-primary" />
+                      {formImages.length > 0 && (
+                        <div className="flex gap-2 flex-wrap mt-2">
+                          {formImages.map((src, i) => (
+                            <div key={i} className="relative w-14 h-10 rounded overflow-hidden border border-border-default">
+                              <img src={src} alt="" className="w-full h-full object-cover" />
+                              <button
+                                onClick={() => setFormImages((arr) => arr.filter((_, j) => j !== i))}
+                                className="absolute top-0 right-0 px-1 bg-black/60 text-white text-[9px]">×</button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    {(selected.fields || []).map((f) => (
+                      <label key={f.name} className="block">
+                        <span className="flex items-center gap-1 text-xs font-medium text-text-secondary mb-1">
+                          {f.label || f.name}
+                          {f.required && <span className="text-red-400">*</span>}
+                        </span>
+                        <input
+                          type="text"
+                          value={formValues[f.name] ?? ''}
+                          onChange={(e) => setFormValues((v) => ({ ...v, [f.name]: e.target.value }))}
+                          placeholder={f.default ? String(f.default).replace(/<[^>]+>/g, '') : `输入 ${f.label || f.name}`}
+                          className="w-full px-3 py-2 rounded-lg bg-bg-surface border border-border-default text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary"
+                        />
+                      </label>
+                    ))}
+                    {(selected.fields || []).length === 0 && (
+                      <p className="text-xs text-text-muted">该模板无可配置文案字段，直接生成即可。</p>
+                    )}
+                  </div>
 
-              {/* 400/503 结构化错误 */}
-              {formError && (
-                <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-400 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              )}
+                  {/* 生成按钮 */}
+                  <button
+                    onClick={handleGenerate}
+                    disabled={busy}
+                    className="w-full px-5 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 bg-gradient-to-r from-primary to-[#8b5cf6] text-text-inverse hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                  >
+                    {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                    {busy ? '生成中…' : '生成视频'}
+                  </button>
 
-              {/* 进度 */}
-              {task && !resultVideo && task.status !== 'failed' && (
-                <div className="p-4 rounded-lg bg-bg-surface border border-border-default">
-                  <div className="flex items-center justify-between mb-2 text-sm">
-                    <span className="text-text-primary flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                      {task.currentStep || '渲染中…'}
-                    </span>
-                    <span className="text-text-muted text-xs">
-                      {task.done ?? 0}/{task.total ?? 0}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-bg-elevated overflow-hidden">
-                    <div
-                      className="h-full bg-primary transition-all duration-300"
-                      style={{ width: `${task.total ? Math.min(100, ((task.done || 0) / task.total) * 100) : 5}%` }}
-                    />
-                  </div>
-                </div>
-              )}
+                  {/* 400/503 结构化错误 */}
+                  {formError && (
+                    <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-400 flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                      <span>{formError}</span>
+                    </div>
+                  )}
 
-              {/* 完成：视频播放 */}
-              {resultVideo && (
-                <div className="rounded-lg bg-bg-surface border border-border-default overflow-hidden">
-                  <div className="px-3 py-2 flex items-center justify-between border-b border-border-default">
-                    <span className="flex items-center gap-2 text-sm font-medium text-text-primary">
-                      <CheckCircle2 className="w-4 h-4 text-[#22c55e]" />
-                      成片已生成
-                    </span>
-                    <a href={resultVideo.url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">
-                      新窗口打开
-                    </a>
-                  </div>
-                  <video
-                    src={resultVideo.url}
-                    controls
-                    autoPlay
-                    className="w-full aspect-video bg-black"
-                    preload="metadata"
-                  />
-                  <div className="px-3 py-2 text-[11px] text-text-muted font-mono">
-                    {resultVideo.fileName}
-                    {resultVideo.size ? ` · ${(resultVideo.size / 1024).toFixed(1)} KB` : ''}
-                  </div>
-                </div>
+                  {/* 进度 */}
+                  {task && !resultVideo && task.status !== 'failed' && !formError && (
+                    <div className="p-4 rounded-lg bg-bg-surface border border-border-default">
+                      <div className="flex items-center justify-between mb-2 text-sm">
+                        <span className="text-text-primary flex items-center gap-2">
+                          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                          {task.currentStep || '渲染中…'}
+                        </span>
+                        <span className="text-text-muted text-xs">
+                          {task.done ?? 0}/{task.total ?? 0}
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-bg-elevated overflow-hidden">
+                        <div
+                          className="h-full bg-primary transition-all duration-300"
+                          style={{ width: `${task.total ? Math.min(100, ((task.done || 0) / task.total) * 100) : 5}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 完成：视频播放 */}
+                  {resultVideo && (
+                    <div className="rounded-lg bg-bg-surface border border-border-default overflow-hidden">
+                      <div className="px-3 py-2 flex items-center justify-between border-b border-border-default">
+                        <span className="flex items-center gap-2 text-sm font-medium text-text-primary">
+                          <CheckCircle2 className="w-4 h-4 text-[#22c55e]" />
+                          成片已生成
+                        </span>
+                        <a href={resultVideo.url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">
+                          新窗口打开
+                        </a>
+                      </div>
+                      <video
+                        src={resultVideo.url}
+                        controls
+                        autoPlay
+                        className="w-full aspect-video bg-black"
+                        preload="metadata"
+                      />
+                      <div className="px-3 py-2 text-[11px] text-text-muted font-mono">
+                        {resultVideo.fileName}
+                        {resultVideo.size ? ` · ${(resultVideo.size / 1024).toFixed(1)} KB` : ''}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
         </div>
+      )}
+
+      {/* 新建 / 编辑模板 */}
+      {authoring && (
+        <TemplateAuthoringModal
+          template={authoring.template}
+          templates={templates}
+          onClose={() => setAuthoring(null)}
+          onSaved={handleSaved}
+        />
+      )}
+
+      {/* 一站式新建模板（真图 + 动效 + 文案占位 + 实时预览） */}
+      {creating && (
+        <TemplateCreatorModal
+          onClose={() => setCreating(false)}
+          onSaved={handleSaved}
+        />
       )}
     </div>
   )

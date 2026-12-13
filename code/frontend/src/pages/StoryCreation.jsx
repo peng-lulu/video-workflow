@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
 import { Sparkles, ChevronRight, ChevronLeft, Save, RotateCcw, FileText, BookOpen, Settings, Layout, PenTool, Check, Upload, MessageSquare } from 'lucide-react'
 import axios from 'axios'
-import ModelToggle from '../components/ModelToggle'
+import { useAiModel } from '../hooks/useAiModel'
 
 export default function StoryCreation({ currentProject, onNavigate, onSave }) {
-  const [aiModel, setAiModel] = useState('doubao')
+  const { aiModel } = useAiModel()
   const [currentStep, setCurrentStep] = useState(1)
   const [storyContent, setStoryContent] = useState('')
   const [genreList, setGenreList] = useState('')
@@ -645,7 +645,6 @@ export default function StoryCreation({ currentProject, onNavigate, onSave }) {
                 <p className="text-sm text-text-secondary">
                   {requirement ? '基于需求卡生成可拍摄的剧本正文' : '按照五步流程，创作出爆款漫剧小说'}
                 </p>
-                <ModelToggle aiModel={aiModel} setAiModel={setAiModel} />
               </div>
 
               <div className="flex items-center justify-between mb-6 pb-4 border-b border-border-default">

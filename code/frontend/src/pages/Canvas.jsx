@@ -254,9 +254,9 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => onNavigate('canvas')}
+            <button onClick={() => onNavigate('workspace')}
               className="px-3 py-2 rounded-md text-sm bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default flex items-center gap-1.5">
-              <ArrowLeft className="w-4 h-4" /> 独立画布列表
+              <ArrowLeft className="w-4 h-4" /> 返回工作台
             </button>
             <button onClick={loadCanvas} disabled={loading}
               className="px-3 py-2 rounded-md text-sm bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default flex items-center gap-1.5">
@@ -379,11 +379,7 @@ export default function Canvas({ currentProject, onNavigate, onSave }) {
         ) : clips.length === 0 ? (
           <div className="p-8 rounded-lg bg-bg-surface border border-border-default text-center">
             <Film className="w-8 h-8 text-text-muted mx-auto mb-3" />
-            <p className="text-sm text-text-secondary mb-4">画布还是空的。先从分镜数据一键生成初始画布。</p>
-            <button onClick={initFromStoryboard} disabled={loading}
-              className="px-4 py-2 rounded-md text-sm bg-primary text-white hover:opacity-90 inline-flex items-center gap-1.5">
-              <Wand2 className="w-4 h-4" /> 从分镜生成画布
-            </button>
+            <p className="text-sm text-text-secondary">画布还是空的。点右上角「从分镜生成」，用分镜数据一键生成初始画布。</p>
           </div>
         ) : (
           <>

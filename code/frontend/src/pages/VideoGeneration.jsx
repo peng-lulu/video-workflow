@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Sparkles, Play, Film, Image, Video, Loader2, ChevronRight, RotateCcw, ArrowLeft, Wand2, Rewind, FastForward, SkipBack, SkipForward, Download, Check, ChevronDown } from 'lucide-react'
 import axios from 'axios'
-import ModelToggle from '../components/ModelToggle'
+import { useAiModel } from '../hooks/useAiModel'
 import { useTaskProgress } from '../hooks/useTaskProgress'
 import BatchProgress from '../components/BatchProgress'
 
@@ -211,7 +211,7 @@ function extractActionFromPrompt(prompt) {
 }
 
 export default function VideoGeneration({ currentProject, onNavigate }) {
-  const [aiModel, setAiModel] = useState('doubao')
+  const { aiModel } = useAiModel()
   const [storyboardData, setStoryboardData] = useState(null)
   const [videoClips, setVideoClips] = useState({})  // { [shotId]: { url, duration, prompt, status } }
   // 提示词润化（方向2）：每镜独立的面板状态
@@ -528,7 +528,6 @@ export default function VideoGeneration({ currentProject, onNavigate }) {
           <div>
             <div className="flex items-center gap-3 mb-2">
               <h1 className="text-2xl lg:text-3xl font-bold text-text-primary">视频生成</h1>
-              <ModelToggle aiModel={aiModel} setAiModel={setAiModel} />
             </div>
             <p className="text-text-secondary text-sm">
               每个分镜用全部关键帧（首帧 → 中间帧 → 尾帧，按 AI 评估的复杂度智能张数）按动作流生成视频片段

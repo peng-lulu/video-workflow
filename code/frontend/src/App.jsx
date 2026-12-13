@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import Navigation from './components/Navigation';
+import Navigation, { subNavOfPage } from './components/Navigation';
 import Home from './pages/Home';
 import Workspace from './pages/Workspace';
 import RequirementConfirmation from './pages/RequirementConfirmation';
@@ -14,6 +14,7 @@ import Replicate from './pages/Replicate';
 import VideoGeneration from './pages/VideoGeneration';
 import AssetLibrary from './pages/AssetLibrary';
 import TemplateMarket from './pages/TemplateMarket';
+import SkillCenter from './pages/SkillCenter';
 
 // hash 形如 #canvas / #canvas/12（画布 v2 详情页带 id 深链）
 const parseHash = () => {
@@ -137,6 +138,8 @@ function App() {
         );
       case 'template-market':
         return <TemplateMarket onNavigate={handleNavigate} />;
+      case 'skills':
+        return <SkillCenter skillId={route.param} />;
       default:
         return <Home onNavigate={handleNavigate} />;
     }
@@ -145,7 +148,8 @@ function App() {
   return (
     <div className="min-h-screen bg-bg-page">
       <Navigation currentPage={currentPage} onNavigate={handleNavigate} />
-      <main className="min-h-screen">
+      {/* 项目线渲染第二行步骤条（h-9），页面自带的 pt-16 之外再补 36px */}
+      <main className={subNavOfPage(currentPage) ? 'min-h-screen pt-9' : 'min-h-screen'}>
         {renderPage()}
       </main>
     </div>

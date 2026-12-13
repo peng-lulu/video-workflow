@@ -480,18 +480,8 @@ export default function AssetLibrary({ currentProject, onNavigate, onSave }) {
         {currentList.length === 0 ? (
           <div className="p-16 rounded-xl bg-bg-surface border border-border-default text-center">
             <ImageIcon className="w-16 h-16 text-text-muted mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-text-primary mb-2">还没有{TYPE_META[activeType].label}资产</h3>
-            <p className="text-sm text-text-secondary mb-4">点击新建按钮创建第一个资产</p>
-            <div className="flex items-center justify-center gap-2">
-              <button onClick={openNew} className="px-4 py-2 rounded-lg text-sm font-medium bg-primary text-text-inverse hover:bg-primary-hover">
-                <Plus className="w-4 h-4 inline mr-1" />新建
-              </button>
-              {currentProject.assetData && (
-                <button onClick={openImportPicker} className="px-4 py-2 rounded-lg text-sm font-medium bg-bg-elevated text-text-secondary hover:text-text-primary border border-border-default">
-                  <Download className="w-4 h-4 inline mr-1" />从素材提取导入
-                </button>
-              )}
-            </div>
+              <h3 className="text-lg font-semibold text-text-primary mb-2">还没有{TYPE_META[activeType].label}资产</h3>
+              <p className="text-sm text-text-secondary">点右上角「新建」创建一个资产，或「从素材提取导入」把素材提取页的结果搬进来</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">

@@ -1,4 +1,4 @@
-import { Play, Sparkles, Zap, Shield, ArrowRight, TrendingUp, Users, Clock } from 'lucide-react'
+import { Play, Sparkles, Zap, LayoutGrid, LayoutTemplate, ArrowRight, TrendingUp, Users, Clock } from 'lucide-react'
 
 const features = [
   {
@@ -64,10 +64,11 @@ export default function Home({ onNavigate }) {
                 <ArrowRight className="w-5 h-5" />
               </button>
               <button 
-                onClick={() => onNavigate('story')}
+                onClick={() => onNavigate('canvas')}
                 className="px-8 py-4 rounded-xl font-semibold text-base flex items-center gap-2 transition-all duration-200 bg-bg-surface text-text-primary border border-border-default hover:border-border-hover"
               >
-                了解更多
+                <LayoutGrid className="w-5 h-5" />
+                打开画布
               </button>
             </div>
           </div>
@@ -166,11 +167,11 @@ export default function Home({ onNavigate }) {
               <ArrowRight className="w-5 h-5" />
             </button>
             <button 
-              onClick={() => onNavigate('story')}
+              onClick={() => onNavigate('template-market')}
               className="px-8 py-4 rounded-xl font-semibold text-base flex items-center gap-2 transition-all duration-200 bg-transparent text-text-primary border border-border-default hover:border-border-hover"
             >
-              <Shield className="w-5 h-5" />
-              免费试用
+              <LayoutTemplate className="w-5 h-5" />
+              浏览模板
             </button>
           </div>
         </div>

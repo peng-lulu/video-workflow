@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import axios from 'axios'
 import {
   LayoutGrid, Plus, Loader2, AlertTriangle, Trash2, Film, Users,
-  ArrowRight, FolderInput, Wand2, Clapperboard, RefreshCw,
+  ArrowRight, FolderInput, Wand2, Clapperboard, RefreshCw, LayoutTemplate,
 } from 'lucide-react'
 
 /**
@@ -59,8 +59,14 @@ export default function CanvasList({ onNavigate, onOpenCanvas }) {
   const createCanvas = async (payload, then) => {
     setCreating(true); setError(null); setNotice(null)
     try {
-      const res = await axios.post('/api/canvas-projects', payload, { timeout: 120000 })
+      const { styleId, ...body } = payload || {}
+      const res = await axios.post('/api/canvas-projects', body, { timeout: 120000 })
       const canvas = res.data?.canvas
+      // 没有后续生成步骤时，建完画布直接落画风（有 then 时由 then 负责，避免被生成覆盖）
+      if (canvas && styleId && !then) {
+        await axios.post(`/api/canvas-projects/${canvas.id}/style`, { styleId }, { timeout: 120000 })
+          .catch(() => {})
+      }
       setPanel('')
       if (canvas && then) return then(canvas)
       if (canvas) open(canvas.id)
@@ -89,9 +95,9 @@ export default function CanvasList({ onNavigate, onOpenCanvas }) {
               className="px-3 py-2 rounded-md text-sm bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default flex items-center gap-1.5">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> 刷新
             </button>
-            <button onClick={() => onNavigate('project-canvas')}
+            <button onClick={() => onNavigate('replicate')}
               className="px-3 py-2 rounded-md text-sm bg-bg-surface text-text-secondary hover:text-text-primary border border-border-default flex items-center gap-1.5">
-              <FolderInput className="w-4 h-4" /> 项目内画布
+              <Clapperboard className="w-4 h-4" /> 爆款复刻
             </button>
             <button onClick={() => setPanel(panel ? '' : 'idea')}
               className="px-3 py-2 rounded-md text-sm bg-primary text-white hover:opacity-90 flex items-center gap-1.5">
@@ -105,6 +111,7 @@ export default function CanvasList({ onNavigate, onOpenCanvas }) {
           <div className="mb-6 rounded-lg bg-bg-surface border border-border-default p-4">
             <div className="flex items-center gap-2 mb-3 flex-wrap">
               {[
+                { id: 'template', label: '标准模板', icon: LayoutTemplate },
                 { id: 'idea', label: '一句话剧情', icon: Wand2 },
                 { id: 'continue', label: '从项目转入', icon: FolderInput },
                 { id: 'replicate', label: '复刻导入', icon: Clapperboard },
@@ -125,6 +132,7 @@ export default function CanvasList({ onNavigate, onOpenCanvas }) {
                 收起
               </button>
             </div>
+            {panel === 'template' && <TemplateForm busy={creating} onCreate={createCanvas} />}
             {panel === 'idea' && <IdeaForm busy={creating} onCreate={createCanvas} />}
             {panel === 'continue' && <ContinueForm busy={creating} onCreate={createCanvas} />}
             {panel === 'replicate' && <ReplicateForm busy={creating} onCreate={createCanvas} />}
@@ -142,13 +150,10 @@ export default function CanvasList({ onNavigate, onOpenCanvas }) {
           <div className="p-10 rounded-lg bg-bg-surface border border-border-default text-center">
             <Film className="w-8 h-8 text-text-muted mx-auto mb-3" />
             <p className="text-sm text-text-secondary mb-1">还没有画布。</p>
-            <p className="text-xs text-text-muted mb-4">
+            <p className="text-xs text-text-muted">
               一句话剧情、从已有项目转入，或导入爆款复刻的 structure.json，都能开一个独立画布。
+              点右上角「新建画布」选择来源。
             </p>
-            <button onClick={() => setPanel('idea')}
-              className="px-4 py-2 rounded-md text-sm bg-primary text-white hover:opacity-90 inline-flex items-center gap-1.5">
-              <Wand2 className="w-4 h-4" /> 用一句话剧情开一个画布
-            </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -210,13 +215,59 @@ function fmtTime(iso) {
   return d.toLocaleDateString('zh-CN') + ' ' + d.toTimeString().slice(0, 5)
 }
 
+/** 画风下拉：8 种内置风格（后端 style_tokens.json），空值 = 不锁画风 */
+function StyleSelect({ value, onChange }) {
+  const [styles, setStyles] = useState([])
+  useEffect(() => {
+    axios.get('/api/canvas-projects/styles', { timeout: 15000 })
+      .then((r) => setStyles(r.data?.styles || [])).catch(() => {})
+  }, [])
+  return (
+    <label className="flex items-center gap-1">画风
+      <select value={value} onChange={(e) => onChange(e.target.value)}
+        className="px-2 py-1 rounded-md bg-bg-elevated border border-border-default text-text-primary">
+        <option value="">不锁画风</option>
+        {styles.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+      </select>
+    </label>
+  )
+}
+
+/** 入口⓪：标准模板画布（剧情→资产→分镜→帧图→视频→成片），不烧额度 */
+function TemplateForm({ busy, onCreate }) {
+  const [title, setTitle] = useState('')
+  const [styleId, setStyleId] = useState('')
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-text-secondary leading-relaxed">
+        新建一张带<strong className="text-text-primary">标准工作流模板</strong>的画布：
+        剧情 → 资产台账 → 分镜 → 帧图 → 视频 → 成片，带位置布局、连线与每步「下一步」提示。
+        不调用任何模型，不消耗额度。
+      </p>
+      <div className="flex items-center gap-3">
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="画布标题（留空则「未命名画布」）"
+          className="flex-1 px-2 py-1.5 rounded-md bg-bg-elevated border border-border-default text-sm text-text-primary" />
+        <StyleSelect value={styleId} onChange={setStyleId} />
+        <button onClick={() => onCreate({ title: title.trim() || '未命名画布', source: 'idea', styleId })}
+          disabled={busy}
+          className="px-3 py-1.5 rounded-md text-xs bg-primary text-white hover:opacity-90 flex items-center gap-1.5 disabled:opacity-50">
+          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LayoutTemplate className="w-3.5 h-3.5" />} 创建标准画布
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /** 入口②：一句话剧情 → 后端老李 director 生成 cast + 分镜 */
 function IdeaForm({ busy, onCreate }) {
   const [title, setTitle] = useState('')
   const [story, setStory] = useState('')
   const [duration, setDuration] = useState(20)
   const [minShots, setMinShots] = useState(4)
-  const [style, setStyle] = useState('写实电影感')
+  // 画风：内置 8 风格 id（后端解析 label/token 并注入分镜）
+  const [styleId, setStyleId] = useState('')
+  // 视频模型只决定出片引擎；单镜时长固定档，后端统一 clamp ≤10s
+  const [videoModel, setVideoModel] = useState('doubao')
   return (
     <div className="space-y-3">
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="画布标题（留空则自动取名）"
@@ -233,14 +284,18 @@ function IdeaForm({ busy, onCreate }) {
           <input type="number" min={3} max={12} value={minShots} onChange={(e) => setMinShots(Number(e.target.value) || 4)}
             className="w-16 px-2 py-1 rounded-md bg-bg-elevated border border-border-default text-text-primary" />
         </label>
-        <label className="flex items-center gap-1">风格
-          <input value={style} onChange={(e) => setStyle(e.target.value)}
-            className="w-32 px-2 py-1 rounded-md bg-bg-elevated border border-border-default text-text-primary" />
+        <StyleSelect value={styleId} onChange={setStyleId} />
+        <label className="flex items-center gap-1">视频模型
+          <select value={videoModel} onChange={(e) => setVideoModel(e.target.value)}
+            className="px-2 py-1 rounded-md bg-bg-elevated border border-border-default text-text-primary">
+            <option value="doubao">豆包 Seedance（单镜固定档 ≤10s）</option>
+            <option value="qwen">千问（单镜固定档 ≤10s）</option>
+          </select>
         </label>
         <button onClick={() => onCreate(
             { title: title.trim() || story.slice(0, 16) || '未命名画布', source: 'idea' },
             (canvas) => axios.post(`/api/canvas-projects/${canvas.id}/generate-story`,
-              { story: story.trim(), duration, minShots, style }, { timeout: 600000 })
+              { story: story.trim(), duration, minShots, styleId, videoModel }, { timeout: 600000 })
               .then(() => window.location.assign(`#canvas/${canvas.id}`))
               .catch((e) => { throw new Error(e.response?.data?.error || e.message) }))}
           disabled={busy || !story.trim()}
@@ -290,7 +345,10 @@ function ContinueForm({ busy, onCreate }) {
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderInput className="w-3.5 h-3.5" />} 转入并快照
         </button>
       </div>
-      <p className="text-[11px] text-text-muted">复制该项目分镜快照（含已有帧图）成为画布镜头，之后独立演化，不回写项目。</p>
+      <p className="text-[11px] text-text-muted">
+        旧 canvasData 兼容入口：把某个项目的分镜快照读进画布（含已有帧图），之后独立演化、不回写项目。
+        它与独立画布项目无关，只是把老数据搬进来；新画布请用「标准模板」或「一句话剧情」。
+      </p>
     </div>
   )
 }

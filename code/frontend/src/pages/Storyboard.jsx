@@ -3,7 +3,7 @@ import { Sparkles, ChevronRight, Save, Film, Clock, Volume2, MessageSquare, User
 import axios from 'axios'
 import { fixMojibake, fixMojibakeDeep } from '../utils/mojibake'
 import Lightbox from '../components/Lightbox'
-import ModelToggle from '../components/ModelToggle'
+import { useAiModel } from '../hooks/useAiModel'
 import { uploadToPicGo, readFileAsDataURI } from '../utils/picgo'
 import { useTaskProgress } from '../hooks/useTaskProgress'
 import BatchProgress from '../components/BatchProgress'
@@ -711,7 +711,7 @@ function sanitizeSceneText(text) {
 
   const sceneMap = {
     '夜晚': 'night', '子时': 'midnight', '黄昏': 'dusk', '正午': 'noon',
-    '清晨': 'dawn', '夜晚': 'night time',
+    '清晨': 'dawn', '深夜': 'night time',
     '室内': 'interior', '室外': 'exterior',
     '山巅': 'mountain peak', '悬崖': 'cliff', '断崖': 'broken cliff',
     '宫殿': 'palace', '庭院': 'courtyard', '街道': 'street',
@@ -1480,7 +1480,7 @@ function computeTransitions(shots) {
 }
 
 export default function Storyboard({ currentProject, onNavigate, onSave }) {
-  const [aiModel, setAiModel] = useState('doubao')
+  const { aiModel } = useAiModel()
   const [storyContent, setStoryContent] = useState('')
   const [storyboardData, setStoryboardData] = useState(null)
   const [durationType, setDurationType] = useState('15s')
@@ -2720,7 +2720,6 @@ export default function Storyboard({ currentProject, onNavigate, onSave }) {
         <div className="mb-8">
           <div className="flex items-center gap-3 mb-2">
             <h1 className="text-2xl lg:text-3xl font-bold text-text-primary">分镜制作</h1>
-            <ModelToggle aiModel={aiModel} setAiModel={setAiModel} />
           </div>
           <p className="text-text-secondary">AI智能生成漫剧分镜脚本</p>
         </div>
