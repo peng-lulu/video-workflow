@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "library": "openmotion-local",
   "description": "本地模板库——从 nexu-io/openmotion 开源仓库精选，本地 headless Chrome 渲染，零 PAT 依赖",
   "templates": [
@@ -28,35 +28,51 @@
           "label": "品牌名",
           "type": "text",
           "required": true,
-          "default": "星核科技"
+          "default": "星核科技",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
         },
         {
           "name": "brandEn",
           "label": "英文副标",
           "type": "text",
           "required": false,
-          "default": "NEXUS CORE"
+          "default": "NEXUS CORE",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
         },
         {
           "name": "tagline",
           "label": "品牌标语",
           "type": "text",
           "required": true,
-          "default": "让算力触手可及"
+          "default": "让算力触手可及",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
         },
         {
           "name": "subline",
           "label": "副标语",
           "type": "text",
           "required": false,
-          "default": "以算力，连接世界"
+          "default": "以算力，连接世界",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
         }
       ],
       "path": "red-tech-brand-intro",
       "author": "local",
       "editable": false,
       "description": "深红科技底片上光带扫入、同心环脉冲，SVG 品牌标记旋转落定，品牌名逐字上浮，英文副标、分隔线、卖点标签与标语依次登场，收尾光带扫出。",
-      "useCase": "竖屏科技品牌 15 秒广告片头，Logo 落定 + 品牌名逐字揭示 + 三大卖点标签。",
+      "useCase": "竖屏科技品牌 15 秒广告片头，Logo 落定 + 品牌名逐字揭示 + 三大卖点标签。720x1280 竖屏，15s。",
       "layers": [
         {
           "id": "L1",
@@ -128,7 +144,8 @@
         ],
         "easing": "easeOutCubic",
         "loopSafe": false
-      }
+      },
+      "aiPrompt": "【骨架】深红科技底片上光带扫入、同心环脉冲，SVG 品牌标记旋转落定，品牌名逐字上浮，英文副标、分隔线、卖点标签与标语依次登场，收尾光带扫出。\n【可替换项】\n- {{brandName}}（品牌名）：默认「星核科技」\n- {{brandEn}}（英文副标）：默认「NEXUS CORE」\n- {{tagline}}（品牌标语）：默认「让算力触手可及」\n- {{subline}}（副标语）：默认「以算力，连接世界」\n【禁止改动】保持 index.html 的 DOM 结构与 GSAP 时间轴（window.__timelines.main.render(t) 逐帧驱动）不变；只替换 {{...}} 占位符的文案/数值/图片，不改布局尺寸（720x1280）、动画时长与缓动。"
     },
     {
       "id": "real-photo-wrap",
@@ -155,21 +172,33 @@
           "label": "眉标",
           "type": "text",
           "required": false,
-          "default": "PRODUCT · 2026"
+          "default": "PRODUCT · 2026",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
         },
         {
           "name": "title",
           "label": "主标题",
           "type": "text",
           "required": true,
-          "default": "真图包装卡"
+          "default": "真图包装卡",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
         },
         {
           "name": "sub",
           "label": "副标题",
           "type": "text",
           "required": false,
-          "default": "真图 + 动效叠加 + 文字"
+          "default": "真图 + 动效叠加 + 文字",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
         }
       ],
       "path": "real-photo-wrap",
@@ -177,12 +206,18 @@
       "author": "local",
       "editable": false,
       "description": "真图入场 + 字幕条包装 + 收尾扫光",
-      "useCase": "产品口播配图包装"
+      "useCase": "产品口播配图包装，1280x720 横屏，5s。",
+      "aiPrompt": "【骨架】真图入场 + 字幕条包装 + 收尾扫光\n【可替换项】\n- {{kicker}}（眉标）：默认「PRODUCT · 2026」\n- {{title}}（主标题）：默认「真图包装卡」\n- {{sub}}（副标题）：默认「真图 + 动效叠加 + 文字」\n【禁止改动】保持 index.html 的 DOM 结构与 GSAP 时间轴（window.__timelines.main.render(t) 逐帧驱动）不变；只替换 {{...}} 占位符的文案/数值/图片，不改布局尺寸（1280x720）、动画时长与缓动。"
     },
     {
       "id": "motion-studies",
       "name": "生成式运动研究",
-      "styleTags": ["generative", "motion-design", "abstract", "dark"],
+      "styleTags": [
+        "generative",
+        "motion-design",
+        "abstract",
+        "dark"
+      ],
       "source": "examples/motion-studies",
       "render": {
         "type": "motion",
@@ -194,16 +229,34 @@
         "needsGsap": true
       },
       "fields": [
-        { "name": "brandWord", "label": "品牌词（结尾落版）", "required": false, "default": "OpenDesign" }
+        {
+          "name": "brandWord",
+          "label": "品牌词（结尾落版）",
+          "required": false,
+          "default": "OpenDesign",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "motion-studies",
       "preview": "motion-studies/preview.png",
-      "previewVideo": "motion-studies/preview.mp4"
+      "previewVideo": "motion-studies/preview.mp4",
+      "useCase": "生成式运动研究·品牌词（结尾落版），1280x720 横屏，31.96s。",
+      "aiPrompt": "【骨架】生成式运动设计研究：Canvas 绘制 packing/lattice/hatching/graph/mesh 五组动态研究，结尾落版品牌词。\n【可替换项】\n- {{brandWord}}（品牌词（结尾落版））：默认「OpenDesign」\n【禁止改动】保持 index.html 的 DOM 结构与 GSAP 时间轴（window.__timelines.main.render(t) 逐帧驱动）不变；只替换 {{...}} 占位符的文案/数值/图片，不改布局尺寸（1280x720）、动画时长与缓动。",
+      "category": "语义结构"
     },
     {
       "id": "brand-anthropic",
       "name": "品牌色板研究 · Anthropic 风",
-      "styleTags": ["brand", "palette", "color-study", "clean"],
+      "styleTags": [
+        "brand",
+        "palette",
+        "color-study",
+        "clean"
+      ],
       "source": "examples/brand-studies/anthropic",
       "render": {
         "type": "motion",
@@ -215,19 +268,67 @@
         "needsGsap": true
       },
       "fields": [
-        { "name": "brand", "label": "品牌名", "required": true, "default": "OpenMotion" },
-        { "name": "stamp", "label": "场景标签", "required": false, "default": "Color study / 01" },
-        { "name": "panelHeader", "label": "面板标题", "required": false, "default": "Brand palette" },
-        { "name": "headline", "label": "主标题", "required": false, "default": "Cut in<br>full color." }
+        {
+          "name": "brand",
+          "label": "品牌名",
+          "required": true,
+          "default": "OpenMotion",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "stamp",
+          "label": "场景标签",
+          "required": false,
+          "default": "Color study / 01",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "panelHeader",
+          "label": "面板标题",
+          "required": false,
+          "default": "Brand palette",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "headline",
+          "label": "主标题",
+          "required": false,
+          "default": "Cut in<br>full color.",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "brand-anthropic",
       "preview": "brand-anthropic/preview.png",
-      "previewVideo": "brand-anthropic/preview.mp4"
+      "previewVideo": "brand-anthropic/preview.mp4",
+      "useCase": "品牌色板研究·品牌名，960x540 横屏，5s。",
+      "aiPrompt": "【骨架】品牌色板动效：色卡切换 → 指针移动 → 场景切换 → 主标题描边揭示。\n【可替换项】\n- {{brand}}（品牌名）：默认「OpenMotion」\n- {{stamp}}（场景标签）：默认「Color study / 01」\n- {{panelHeader}}（面板标题）：默认「Brand palette」\n- {{headline}}（主标题）：默认「Cut in full color.」\n【禁止改动】保持 index.html 的 DOM 结构与 GSAP 时间轴（window.__timelines.main.render(t) 逐帧驱动）不变；只替换 {{...}} 占位符的文案/数值/图片，不改布局尺寸（960x540）、动画时长与缓动。",
+      "category": "空间与运镜"
     },
     {
       "id": "brand-stripe",
       "name": "品牌动效卡 · Stripe 风",
-      "styleTags": ["brand", "motion-card", "interface", "warm"],
+      "styleTags": [
+        "brand",
+        "motion-card",
+        "interface",
+        "warm"
+      ],
       "source": "examples/brand-studies/stripe",
       "render": {
         "type": "motion",
@@ -239,25 +340,133 @@
         "needsGsap": true
       },
       "fields": [
-        { "name": "launchText", "label": "启动按钮文字", "required": true, "default": "▧ &nbsp; Frame a shot" },
-        { "name": "toplineText", "label": "顶栏文字", "required": false, "default": "◈ &nbsp; Frame a shot" },
-        { "name": "cardLabel", "label": "卡片标签", "required": false, "default": "OM FILM &nbsp; / &nbsp; COAST 03" },
-        { "name": "sceneLabel", "label": "场景字段标签", "required": false, "default": "Scene name" },
-        { "name": "sceneValue", "label": "场景值", "required": false, "default": "Coast study" },
-        { "name": "format1", "label": "格式选项1", "required": false, "default": "Landscape<br>Wide release print." },
-        { "name": "format2", "label": "格式选项2", "required": false, "default": "Portrait<br>Vertical release print." },
-        { "name": "footerBtn", "label": "底部按钮", "required": false, "default": "Frame a shot" },
-        { "name": "statNumber", "label": "统计数字", "required": false, "default": "03" },
-        { "name": "statTitle", "label": "统计标题", "required": false, "default": "Coast study<br>OpenMotion Films" }
+        {
+          "name": "launchText",
+          "label": "启动按钮文字",
+          "required": true,
+          "default": "▧ &nbsp; Frame a shot",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "toplineText",
+          "label": "顶栏文字",
+          "required": false,
+          "default": "◈ &nbsp; Frame a shot",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "cardLabel",
+          "label": "卡片标签",
+          "required": false,
+          "default": "OM FILM &nbsp; / &nbsp; COAST 03",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "sceneLabel",
+          "label": "场景字段标签",
+          "required": false,
+          "default": "Scene name",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "sceneValue",
+          "label": "场景值",
+          "required": false,
+          "default": "Coast study",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "format1",
+          "label": "格式选项1",
+          "required": false,
+          "default": "Landscape<br>Wide release print.",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "format2",
+          "label": "格式选项2",
+          "required": false,
+          "default": "Portrait<br>Vertical release print.",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "footerBtn",
+          "label": "底部按钮",
+          "required": false,
+          "default": "Frame a shot",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "statNumber",
+          "label": "统计数字",
+          "required": false,
+          "default": "03",
+          "type": "number",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "statTitle",
+          "label": "统计标题",
+          "required": false,
+          "default": "Coast study<br>OpenMotion Films",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "brand-stripe",
       "preview": "brand-stripe/preview.png",
-      "previewVideo": "brand-stripe/preview.mp4"
+      "previewVideo": "brand-stripe/preview.mp4",
+      "useCase": "品牌动效卡·启动按钮文字，960x540 横屏，5s。",
+      "aiPrompt": "【骨架】品牌动效卡：表单展开 → 指针交互 → 卡片翻转 → 统计数字揭示。\n【可替换项】\n- {{launchText}}（启动按钮文字）：默认「▧ Frame a shot」\n- {{toplineText}}（顶栏文字）：默认「◈ Frame a shot」\n- {{cardLabel}}（卡片标签）：默认「OM FILM / COAST 03」\n- {{sceneLabel}}（场景字段标签）：默认「Scene name」\n- {{sceneValue}}（场景值）：默认「Coast study」\n- {{format1}}（格式选项1）：默认「Landscape Wide release print.」\n- {{format2}}（格式选项2）：默认「Portrait Vertical release print.」\n- {{footerBtn}}（底部按钮）：默认「Frame a shot」\n- {{statNumber}}（统计数字，number）：默认「03」\n- {{statTitle}}（统计标题）：默认「Coast study OpenMotion Films」\n【禁止改动】保持 index.html 的 DOM 结构与 GSAP 时间轴（window.__timelines.main.render(t) 逐帧驱动）不变；只替换 {{...}} 占位符的文案/数值/图片，不改布局尺寸（960x540）、动画时长与缓动。",
+      "category": "空间与运镜"
     },
     {
       "id": "card-twitter",
       "name": "Twitter 金句分享卡",
-      "styleTags": ["social-card", "quote", "dark", "warm"],
+      "styleTags": [
+        "social-card",
+        "quote",
+        "dark",
+        "warm"
+      ],
       "source": "library/design/templates/card-twitter",
       "render": {
         "type": "static",
@@ -265,29 +474,150 @@
         "height": 900,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["tailwindcss", "google-fonts"]
+        "cdnDeps": [
+          "tailwindcss",
+          "google-fonts"
+        ]
       },
       "fields": [
-        { "name": "tag", "label": "标签", "required": false, "default": "✦ Quote" },
-        { "name": "brand", "label": "品牌名", "required": true, "default": "html-anything" },
-        { "name": "quote1", "label": "金句前半", "required": true, "default": "Markdown 是给" },
-        { "name": "quoteEm1", "label": "金句强调词1", "required": false, "default": "作者" },
-        { "name": "quote2", "label": "金句中段", "required": false, "default": "爽的," },
-        { "name": "quote3", "label": "金句后半起", "required": false, "default": "HTML 是给" },
-        { "name": "quoteEm2", "label": "金句强调词2", "required": false, "default": "读者" },
-        { "name": "quote4", "label": "金句结尾", "required": false, "default": "爽的。" },
-        { "name": "author", "label": "作者名", "required": true, "default": "Tom Pan" },
-        { "name": "authorBio", "label": "作者简介", "required": false, "default": "@tompan · 一个把所有内部文档换成 HTML 的工程师" },
-        { "name": "date", "label": "日期", "required": false, "default": "2026.05" }
+        {
+          "name": "tag",
+          "label": "标签",
+          "required": false,
+          "default": "✦ Quote",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "brand",
+          "label": "品牌名",
+          "required": true,
+          "default": "html-anything",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "quote1",
+          "label": "金句前半",
+          "required": true,
+          "default": "Markdown 是给",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "quoteEm1",
+          "label": "金句强调词1",
+          "required": false,
+          "default": "作者",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "quote2",
+          "label": "金句中段",
+          "required": false,
+          "default": "爽的,",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "quote3",
+          "label": "金句后半起",
+          "required": false,
+          "default": "HTML 是给",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "quoteEm2",
+          "label": "金句强调词2",
+          "required": false,
+          "default": "读者",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "quote4",
+          "label": "金句结尾",
+          "required": false,
+          "default": "爽的。",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "author",
+          "label": "作者名",
+          "required": true,
+          "default": "Tom Pan",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "authorBio",
+          "label": "作者简介",
+          "required": false,
+          "default": "@tompan · 一个把所有内部文档换成 HTML 的工程师",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "date",
+          "label": "日期",
+          "required": false,
+          "default": "2026.05",
+          "type": "number",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "card-twitter",
       "preview": "card-twitter/preview.png",
-      "previewVideo": "card-twitter/preview.mp4"
+      "previewVideo": "card-twitter/preview.mp4",
+      "useCase": "金句分享卡·品牌名+金句前半，1600x900 横屏，静态单帧。",
+      "aiPrompt": "【骨架】Twitter 风格金句分享卡：深色背景 + 暖色光晕 + 引言排版。\n【可替换项】\n- {{tag}}（标签）：默认「✦ Quote」\n- {{brand}}（品牌名）：默认「html-anything」\n- {{quote1}}（金句前半）：默认「Markdown 是给」\n- {{quoteEm1}}（金句强调词1）：默认「作者」\n- {{quote2}}（金句中段）：默认「爽的,」\n- {{quote3}}（金句后半起）：默认「HTML 是给」\n- {{quoteEm2}}（金句强调词2）：默认「读者」\n- {{quote4}}（金句结尾）：默认「爽的。」\n- {{author}}（作者名）：默认「Tom Pan」\n- {{authorBio}}（作者简介）：默认「@tompan · 一个把所有内部文档换成 HTML 的工程师」\n- {{date}}（日期，number）：默认「2026.05」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换 {{...}} 占位符文案与图片，按 1600x900 单帧截图（screenshot 协议）输出。",
+      "category": "文字与标题"
     },
     {
       "id": "card-xiaohongshu",
       "name": "小红书风格多卡干货",
-      "styleTags": ["social-card", "multi-card", "xiaohongshu", "pastel"],
+      "styleTags": [
+        "social-card",
+        "multi-card",
+        "xiaohongshu",
+        "pastel"
+      ],
       "source": "library/design/templates/card-xiaohongshu",
       "render": {
         "type": "static",
@@ -295,33 +625,194 @@
         "height": 1440,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["tailwindcss", "google-fonts"]
+        "cdnDeps": [
+          "tailwindcss",
+          "google-fonts"
+        ]
       },
       "fields": [
-        { "name": "title", "label": "标题", "required": true, "default": "5 个让你的 AI 编辑用得更顺手的小习惯" },
-        { "name": "subtitle", "label": "副标题", "required": false, "default": "AI 工具党 · 必看" },
-        { "name": "heroTitle", "label": "封面主标题", "required": true, "default": "5 个让你的<br/>AI 编辑<br/>更顺手的<br/><span style=\"color:#9c2a25\">小习惯</span>" },
-        { "name": "card2Title", "label": "卡片2标题", "required": false, "default": "放弃<br/>完美 prompt" },
-        { "name": "card2Body", "label": "卡片2正文", "required": false, "default": "你写的 prompt 不可能一次完美。把它当 <strong>对话</strong>, 不是 SQL。" },
-        { "name": "card3Title", "label": "卡片3标题", "required": false, "default": "让 AI 看见<br/>你的格式" },
-        { "name": "card3Body", "label": "卡片3正文", "required": false, "default": "贴 markdown / CSV 之前, 先告诉它 <strong>\"我希望输出像 X 风格\"</strong>。<br/><br/>给一个具体参考, 比 50 个形容词管用。" },
-        { "name": "card4Title", "label": "卡片4标题", "required": false, "default": "用模板,<br/>别每次重写" },
-        { "name": "card4Body", "label": "卡片4正文", "required": false, "default": "把好用的提示词存成模板。HTML Anything 直接选模板就行 ——<br/><br/><strong>9 套世界级设计 system</strong> 现成的。" },
-        { "name": "card5Title", "label": "卡片5标题", "required": false, "default": "二次编辑<br/>跑 diff" },
-        { "name": "card5Body", "label": "卡片5正文", "required": false, "default": "重新生成不是从 0 开始。改完内容<strong>只发 diff</strong>, 让 AI 在已有 HTML 上微调 ——<br/><br/>省 80% token + 保持设计风格。" },
-        { "name": "card6Title", "label": "卡片6标题", "required": false, "default": "复用<br/>本地 session" },
-        { "name": "card6Body", "label": "卡片6正文", "required": false, "default": "不用 API Key, 让本地 Claude / Cursor / Codex 跑。<br/><br/><strong>0 边际成本</strong>, 速度比远程 API 快得多。" },
-        { "name": "watermark", "label": "水印", "required": false, "default": "@HTMLAnything" },
-        { "name": "watermarkClosing", "label": "结尾水印", "required": false, "default": "@HTMLAnything · 每周 AI workflow 实战" }
+        {
+          "name": "title",
+          "label": "标题",
+          "required": true,
+          "default": "5 个让你的 AI 编辑用得更顺手的小习惯",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "subtitle",
+          "label": "副标题",
+          "required": false,
+          "default": "AI 工具党 · 必看",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "heroTitle",
+          "label": "封面主标题",
+          "required": true,
+          "default": "5 个让你的<br/>AI 编辑<br/>更顺手的<br/><span style=\"color:#9c2a25\">小习惯</span>",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "card2Title",
+          "label": "卡片2标题",
+          "required": false,
+          "default": "放弃<br/>完美 prompt",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "card2Body",
+          "label": "卡片2正文",
+          "required": false,
+          "default": "你写的 prompt 不可能一次完美。把它当 <strong>对话</strong>, 不是 SQL。",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "card3Title",
+          "label": "卡片3标题",
+          "required": false,
+          "default": "让 AI 看见<br/>你的格式",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "card3Body",
+          "label": "卡片3正文",
+          "required": false,
+          "default": "贴 markdown / CSV 之前, 先告诉它 <strong>\"我希望输出像 X 风格\"</strong>。<br/><br/>给一个具体参考, 比 50 个形容词管用。",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "card4Title",
+          "label": "卡片4标题",
+          "required": false,
+          "default": "用模板,<br/>别每次重写",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "card4Body",
+          "label": "卡片4正文",
+          "required": false,
+          "default": "把好用的提示词存成模板。HTML Anything 直接选模板就行 ——<br/><br/><strong>9 套世界级设计 system</strong> 现成的。",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "card5Title",
+          "label": "卡片5标题",
+          "required": false,
+          "default": "二次编辑<br/>跑 diff",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "card5Body",
+          "label": "卡片5正文",
+          "required": false,
+          "default": "重新生成不是从 0 开始。改完内容<strong>只发 diff</strong>, 让 AI 在已有 HTML 上微调 ——<br/><br/>省 80% token + 保持设计风格。",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "card6Title",
+          "label": "卡片6标题",
+          "required": false,
+          "default": "复用<br/>本地 session",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "card6Body",
+          "label": "卡片6正文",
+          "required": false,
+          "default": "不用 API Key, 让本地 Claude / Cursor / Codex 跑。<br/><br/><strong>0 边际成本</strong>, 速度比远程 API 快得多。",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "watermark",
+          "label": "水印",
+          "required": false,
+          "default": "@HTMLAnything",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "watermarkClosing",
+          "label": "结尾水印",
+          "required": false,
+          "default": "@HTMLAnything · 每周 AI workflow 实战",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "card-xiaohongshu",
       "preview": "card-xiaohongshu/preview.png",
-      "previewVideo": "card-xiaohongshu/preview.mp4"
+      "previewVideo": "card-xiaohongshu/preview.mp4",
+      "useCase": "小红书风格多卡干货·标题+封面主标题，1080x1440 竖屏，静态单帧。",
+      "aiPrompt": "【骨架】小红书风格多卡干货：7 张竖版卡片，封面 + 5 条干货 + 结尾。\n【可替换项】\n- {{title}}（标题）：默认「5 个让你的 AI 编辑用得更顺手的小习惯」\n- {{subtitle}}（副标题）：默认「AI 工具党 · 必看」\n- {{heroTitle}}（封面主标题）：默认「5 个让你的 AI 编辑 更顺手的 小习惯」\n- {{card2Title}}（卡片2标题）：默认「放弃 完美 prompt」\n- {{card2Body}}（卡片2正文）：默认「你写的 prompt 不可能一次完美。把它当 对话, 不是 SQL。」\n- {{card3Title}}（卡片3标题）：默认「让 AI 看见 你的格式」\n- {{card3Body}}（卡片3正文）：默认「贴 markdown / CSV 之前, 先告诉它 \"我希望输出像 X 风格\"。」\n- {{card4Title}}（卡片4标题）：默认「用模板, 别每次重写」\n- {{card4Body}}（卡片4正文）：默认「把好用的提示词存成模板。HTML Anything 直接选模板就行 —— 9 套」\n- {{card5Title}}（卡片5标题）：默认「二次编辑 跑 diff」\n- {{card5Body}}（卡片5正文）：默认「重新生成不是从 0 开始。改完内容只发 diff, 让 AI 在已有 HTML 」\n- {{card6Title}}（卡片6标题）：默认「复用 本地 session」\n- {{card6Body}}（卡片6正文）：默认「不用 API Key, 让本地 Claude / Cursor / Codex 」\n- {{watermark}}（水印）：默认「@HTMLAnything」\n- {{watermarkClosing}}（结尾水印）：默认「@HTMLAnything · 每周 AI workflow 实战」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换 {{...}} 占位符文案与图片，按 1080x1440 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "product-launch",
       "name": "产品发布提案 Deck",
-      "styleTags": ["product-launch", "deck", "business", "bold"],
+      "styleTags": [
+        "product-launch",
+        "deck",
+        "business",
+        "bold"
+      ],
       "source": "library/design/templates/html-ppt-product-launch",
       "render": {
         "type": "static",
@@ -329,32 +820,182 @@
         "height": 1080,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [
-        { "name": "brand", "label": "品牌名", "required": true, "default": "◎ OpenDesign" },
-        { "name": "kicker1", "label": "封面标签", "required": false, "default": "Team Rollout Proposal · Northwind Design" },
-        { "name": "title1", "label": "封面主标题", "required": true, "default": "Bring the design team<br>onto open<br><span style=\"background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent\">infrastructure.</span>" },
-        { "name": "lede1", "label": "封面引导文", "required": false, "default": "A rollout plan for moving Northwind's 14-seat design team off a closed cloud suite onto OpenDesign — local-first, BYOK, Apache-2.0." },
-        { "name": "footer1", "label": "封面页脚", "required": false, "default": "Prepared for Priya Shah (Design) &amp; Marcus Webb (IT)" },
-        { "name": "painTitle", "label": "痛点标题", "required": false, "default": "$84,000/yr" },
-        { "name": "painLede", "label": "痛点描述", "required": false, "default": "Locked to one vendor, one model, no self-hosting — and IT still can't sign off, because design files never touch our own infrastructure." },
-        { "name": "feature1Title", "label": "特性1标题", "required": false, "default": "A locked platform,<br>billed by the seat." },
-        { "name": "feature2Title", "label": "特性2标题", "required": false, "default": "Local-first, BYOK,<br>owned outright." },
-        { "name": "feature3Title", "label": "特性3标题", "required": false, "default": "Already trusted<br>at scale." },
-        { "name": "planTitle", "label": "计划标题", "required": false, "default": "Four weeks to full adoption." },
-        { "name": "pricingTitle", "label": "定价标题", "required": false, "default": "Approve the switch at renewal." },
-        { "name": "testimonial", "label": "用户证言", "required": false, "default": "\"We cut our design tooling bill by 83% and finally got IT's yes — because the files never leave our network.\"" },
-        { "name": "ctaText", "label": "CTA 按钮文字", "required": false, "default": "Approve the Northwind rollout →" }
+        {
+          "name": "brand",
+          "label": "品牌名",
+          "required": true,
+          "default": "◎ OpenDesign",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "kicker1",
+          "label": "封面标签",
+          "required": false,
+          "default": "Team Rollout Proposal · Northwind Design",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "title1",
+          "label": "封面主标题",
+          "required": true,
+          "default": "Bring the design team<br>onto open<br><span style=\"background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent\">infrastructure.</span>",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "lede1",
+          "label": "封面引导文",
+          "required": false,
+          "default": "A rollout plan for moving Northwind's 14-seat design team off a closed cloud suite onto OpenDesign — local-first, BYOK, Apache-2.0.",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "footer1",
+          "label": "封面页脚",
+          "required": false,
+          "default": "Prepared for Priya Shah (Design) &amp; Marcus Webb (IT)",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "painTitle",
+          "label": "痛点标题",
+          "required": false,
+          "default": "$84,000/yr",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "painLede",
+          "label": "痛点描述",
+          "required": false,
+          "default": "Locked to one vendor, one model, no self-hosting — and IT still can't sign off, because design files never touch our own infrastructure.",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "feature1Title",
+          "label": "特性1标题",
+          "required": false,
+          "default": "A locked platform,<br>billed by the seat.",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "feature2Title",
+          "label": "特性2标题",
+          "required": false,
+          "default": "Local-first, BYOK,<br>owned outright.",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "feature3Title",
+          "label": "特性3标题",
+          "required": false,
+          "default": "Already trusted<br>at scale.",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "planTitle",
+          "label": "计划标题",
+          "required": false,
+          "default": "Four weeks to full adoption.",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "pricingTitle",
+          "label": "定价标题",
+          "required": false,
+          "default": "Approve the switch at renewal.",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "testimonial",
+          "label": "用户证言",
+          "required": false,
+          "default": "\"We cut our design tooling bill by 83% and finally got IT's yes — because the files never leave our network.\"",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "ctaText",
+          "label": "CTA 按钮文字",
+          "required": false,
+          "default": "Approve the Northwind rollout →",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "product-launch",
       "preview": "product-launch/preview.png",
-      "previewVideo": "product-launch/preview.mp4"
+      "previewVideo": "product-launch/preview.mp4",
+      "useCase": "产品发布提案 Deck·品牌名+封面主标题，1920x1080 横屏，静态单帧。",
+      "aiPrompt": "【骨架】产品发布提案 8 页 Deck：封面 → 痛点 → 特性 → 计划 → 定价 → 证言 CTA。\n【可替换项】\n- {{brand}}（品牌名）：默认「◎ OpenDesign」\n- {{kicker1}}（封面标签）：默认「Team Rollout Proposal · Northwind Design」\n- {{title1}}（封面主标题）：默认「Bring the design team onto open infrastr」\n- {{lede1}}（封面引导文）：默认「A rollout plan for moving Northwind's 14」\n- {{footer1}}（封面页脚）：默认「Prepared for Priya Shah (Design) & Marcu」\n- {{painTitle}}（痛点标题）：默认「$84,000/yr」\n- {{painLede}}（痛点描述）：默认「Locked to one vendor, one model, no self」\n- {{feature1Title}}（特性1标题）：默认「A locked platform, billed by the seat.」\n- {{feature2Title}}（特性2标题）：默认「Local-first, BYOK, owned outright.」\n- {{feature3Title}}（特性3标题）：默认「Already trusted at scale.」\n- {{planTitle}}（计划标题）：默认「Four weeks to full adoption.」\n- {{pricingTitle}}（定价标题）：默认「Approve the switch at renewal.」\n- {{testimonial}}（用户证言）：默认「\"We cut our design tooling bill by 83% a」\n- {{ctaText}}（CTA 按钮文字）：默认「Approve the Northwind rollout →」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换 {{...}} 占位符文案与图片，按 1920x1080 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "data-report",
       "name": "数据周报（含图表）",
-      "styleTags": ["data-report", "dashboard", "charts", "clean"],
+      "styleTags": [
+        "data-report",
+        "dashboard",
+        "charts",
+        "clean"
+      ],
       "source": "library/design/templates/data-report",
       "render": {
         "type": "static",
@@ -362,24 +1003,86 @@
         "height": 900,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["tailwindcss", "chart.js", "google-fonts"]
+        "cdnDeps": [
+          "tailwindcss",
+          "chart.js",
+          "google-fonts"
+        ]
       },
       "fields": [
-        { "name": "title", "label": "报告标题", "required": true, "default": "数据周报 · 2025 年 5 月" },
-        { "name": "subtitle", "label": "副标题", "required": false, "default": "Weekly Report · Week 19" },
-        { "name": "source", "label": "数据来源", "required": false, "default": "内部 BI" },
-        { "name": "date", "label": "截止日期", "required": false, "default": "2025-05-11" },
-        { "name": "summary", "label": "摘要", "required": false, "default": "本周关键指标全部向好。MAU 同比增长 184%, 付费转化与流失双双改善。" }
+        {
+          "name": "title",
+          "label": "报告标题",
+          "required": true,
+          "default": "数据周报 · 2025 年 5 月",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "subtitle",
+          "label": "副标题",
+          "required": false,
+          "default": "Weekly Report · Week 19",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "source",
+          "label": "数据来源",
+          "required": false,
+          "default": "内部 BI",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "date",
+          "label": "截止日期",
+          "required": false,
+          "default": "2025-05-11",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "summary",
+          "label": "摘要",
+          "required": false,
+          "default": "本周关键指标全部向好。MAU 同比增长 184%, 付费转化与流失双双改善。",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "data-report",
       "preview": "data-report/preview.png",
-      "previewVideo": "data-report/preview.mp4"
+      "previewVideo": "data-report/preview.mp4",
+      "useCase": "数据周报·报告标题，1280x900 横屏，静态单帧。",
+      "aiPrompt": "【骨架】数据周报：KPI 卡片 + chart.js 趋势图 + 明细表 + 洞察。\n【可替换项】\n- {{title}}（报告标题）：默认「数据周报 · 2025 年 5 月」\n- {{subtitle}}（副标题）：默认「Weekly Report · Week 19」\n- {{source}}（数据来源）：默认「内部 BI」\n- {{date}}（截止日期）：默认「2025-05-11」\n- {{summary}}（摘要）：默认「本周关键指标全部向好。MAU 同比增长 184%, 付费转化与流失双双改善。」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换 {{...}} 占位符文案与图片，按 1280x900 单帧截图（screenshot 协议）输出。",
+      "category": "数字与图表"
     },
     {
       "id": "brand-deepseek",
       "name": "品牌动效卡 · DeepSeek 风",
       "description": "深蓝冷色调品牌色板研究动效卡，源自 OpenMotion 官方 brand-studies 示例。",
-      "styleTags": ["brand", "motion-card", "palette", "cool"],
+      "styleTags": [
+        "brand",
+        "motion-card",
+        "palette",
+        "cool"
+      ],
       "source": "examples/brand-studies/deepseek",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -392,20 +1095,68 @@
         "needsGsap": true
       },
       "fields": [
-        { "name": "brand", "label": "品牌名", "required": true, "default": "OpenMotion" },
-        { "name": "sceneTag", "label": "场景标签", "required": false, "default": "SCENE 05" },
-        { "name": "takeTag", "label": "镜次标签", "required": false, "default": "TAKE 02" },
-        { "name": "studioName", "label": "工作室名", "required": false, "default": "STUDIO" }
+        {
+          "name": "brand",
+          "label": "品牌名",
+          "required": true,
+          "default": "OpenMotion",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "sceneTag",
+          "label": "场景标签",
+          "required": false,
+          "default": "SCENE 05",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "takeTag",
+          "label": "镜次标签",
+          "required": false,
+          "default": "TAKE 02",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "studioName",
+          "label": "工作室名",
+          "required": false,
+          "default": "STUDIO",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "brand-deepseek",
       "preview": "brand-deepseek/preview.png",
-      "previewVideo": "brand-deepseek/preview.mp4"
+      "previewVideo": "brand-deepseek/preview.mp4",
+      "useCase": "品牌动效卡·品牌名，960x540 横屏，5s。",
+      "aiPrompt": "【骨架】深蓝冷色调品牌色板研究动效卡，源自 OpenMotion 官方 brand-studies 示例。\n【可替换项】\n- {{brand}}（品牌名）：默认「OpenMotion」\n- {{sceneTag}}（场景标签）：默认「SCENE 05」\n- {{takeTag}}（镜次标签）：默认「TAKE 02」\n- {{studioName}}（工作室名）：默认「STUDIO」\n【禁止改动】保持 index.html 的 DOM 结构与 GSAP 时间轴（window.__timelines.main.render(t) 逐帧驱动）不变；只替换 {{...}} 占位符的文案/数值/图片，不改布局尺寸（960x540）、动画时长与缓动。",
+      "category": "空间与运镜"
     },
     {
       "id": "brand-kimi",
       "name": "品牌动效卡 · Kimi 唱片风",
       "description": "黑胶唱片主题的品牌动效卡（SIDE A / Groove Study），暖色对比强，适合音乐/厂牌类落版。",
-      "styleTags": ["brand", "motion-card", "vinyl", "warm"],
+      "styleTags": [
+        "brand",
+        "motion-card",
+        "vinyl",
+        "warm"
+      ],
       "source": "examples/brand-studies/kimi",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -418,20 +1169,68 @@
         "needsGsap": true
       },
       "fields": [
-        { "name": "brand", "label": "品牌名", "required": true, "default": "OpenMotion" },
-        { "name": "albumTitle", "label": "专辑/主题名", "required": false, "default": "GROOVE STUDY" },
-        { "name": "labelName", "label": "厂牌名", "required": false, "default": "OPENMOTION RECORDS" },
-        { "name": "sideTag", "label": "侧面标签", "required": false, "default": "SIDE A / STEREO" }
+        {
+          "name": "brand",
+          "label": "品牌名",
+          "required": true,
+          "default": "OpenMotion",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "albumTitle",
+          "label": "专辑/主题名",
+          "required": false,
+          "default": "GROOVE STUDY",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "labelName",
+          "label": "厂牌名",
+          "required": false,
+          "default": "OPENMOTION RECORDS",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "sideTag",
+          "label": "侧面标签",
+          "required": false,
+          "default": "SIDE A / STEREO",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "brand-kimi",
       "preview": "brand-kimi/preview.png",
-      "previewVideo": "brand-kimi/preview.mp4"
+      "previewVideo": "brand-kimi/preview.mp4",
+      "useCase": "唱片·品牌名，960x540 横屏，5s。",
+      "aiPrompt": "【骨架】黑胶唱片主题的品牌动效卡（SIDE A / Groove Study），暖色对比强，适合音乐/厂牌类落版。\n【可替换项】\n- {{brand}}（品牌名）：默认「OpenMotion」\n- {{albumTitle}}（专辑/主题名）：默认「GROOVE STUDY」\n- {{labelName}}（厂牌名）：默认「OPENMOTION RECORDS」\n- {{sideTag}}（侧面标签）：默认「SIDE A / STEREO」\n【禁止改动】保持 index.html 的 DOM 结构与 GSAP 时间轴（window.__timelines.main.render(t) 逐帧驱动）不变；只替换 {{...}} 占位符的文案/数值/图片，不改布局尺寸（960x540）、动画时长与缓动。",
+      "category": "空间与运镜"
     },
     {
       "id": "reference-reveal",
       "name": "素材格式揭示卡",
       "description": "以 SVG/PNG/MP4 格式标签逐层揭示的动效转场卡，适合作为章节片头或格式说明。",
-      "styleTags": ["motion-design", "reveal", "formats", "dark"],
+      "styleTags": [
+        "motion-design",
+        "reveal",
+        "formats",
+        "dark"
+      ],
       "source": "examples/reference-reveal",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -444,18 +1243,46 @@
         "needsGsap": true
       },
       "fields": [
-        { "name": "title", "label": "标题", "required": false, "default": "Product Promo" },
-        { "name": "timecode", "label": "时间码", "required": false, "default": "00:00:20" }
+        {
+          "name": "title",
+          "label": "标题",
+          "required": false,
+          "default": "Product Promo",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "timecode",
+          "label": "时间码",
+          "required": false,
+          "default": "00:00:20",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "reference-reveal",
       "preview": "reference-reveal/preview.png",
-      "previewVideo": "reference-reveal/preview.mp4"
+      "previewVideo": "reference-reveal/preview.mp4",
+      "useCase": "素材格式揭示卡·标题+时间码，1280x720 横屏，5s。",
+      "aiPrompt": "【骨架】以 SVG/PNG/MP4 格式标签逐层揭示的动效转场卡，适合作为章节片头或格式说明。\n【可替换项】\n- {{title}}（标题）：默认「Product Promo」\n- {{timecode}}（时间码）：默认「00:00:20」\n【禁止改动】保持 index.html 的 DOM 结构与 GSAP 时间轴（window.__timelines.main.render(t) 逐帧驱动）不变；只替换 {{...}} 占位符的文案/数值/图片，不改布局尺寸（1280x720）、动画时长与缓动。",
+      "category": "空间与运镜"
     },
     {
       "id": "wing-construction",
       "name": "色彩构造指南 · Paperwing 风",
       "description": "长时程（12s）插画/色彩研究编排片头，含导航、色卡与颗粒度面板，适合品牌故事开场。",
-      "styleTags": ["editorial", "motion-design", "illustration", "color-study"],
+      "styleTags": [
+        "editorial",
+        "motion-design",
+        "illustration",
+        "color-study"
+      ],
       "source": "examples/wing-construction",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -468,20 +1295,68 @@
         "needsGsap": true
       },
       "fields": [
-        { "name": "brand", "label": "品牌名", "required": true, "default": "PAPERWING" },
-        { "name": "markWord", "label": "主视觉词", "required": false, "default": "WING" },
-        { "name": "markWord2", "label": "副视觉词", "required": false, "default": "FEST" },
-        { "name": "tagline", "label": "标语", "required": false, "default": "Contour, structure and flight" }
+        {
+          "name": "brand",
+          "label": "品牌名",
+          "required": true,
+          "default": "PAPERWING",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "markWord",
+          "label": "主视觉词",
+          "required": false,
+          "default": "WING",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "markWord2",
+          "label": "副视觉词",
+          "required": false,
+          "default": "FEST",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        },
+        {
+          "name": "tagline",
+          "label": "标语",
+          "required": false,
+          "default": "Contour, structure and flight",
+          "type": "text",
+          "unit": "",
+          "range": "",
+          "depends": "",
+          "onInvalid": ""
+        }
       ],
       "path": "wing-construction",
       "preview": "wing-construction/preview.png",
-      "previewVideo": "wing-construction/preview.mp4"
+      "previewVideo": "wing-construction/preview.mp4",
+      "useCase": "色彩构造指南·品牌名，1280x720 横屏，12s。",
+      "aiPrompt": "【骨架】长时程（12s）插画/色彩研究编排片头，含导航、色卡与颗粒度面板，适合品牌故事开场。\n【可替换项】\n- {{brand}}（品牌名）：默认「PAPERWING」\n- {{markWord}}（主视觉词）：默认「WING」\n- {{markWord2}}（副视觉词）：默认「FEST」\n- {{tagline}}（标语）：默认「Contour, structure and flight」\n【禁止改动】保持 index.html 的 DOM 结构与 GSAP 时间轴（window.__timelines.main.render(t) 逐帧驱动）不变；只替换 {{...}} 占位符的文案/数值/图片，不改布局尺寸（1280x720）、动画时长与缓动。",
+      "category": "空间与运镜"
     },
     {
       "id": "card-magazine-poster",
       "name": "杂志封面金句海报",
       "description": "杂志封面式金句海报卡（衬线排版 + 纸质配色），适合观点类内容分享。",
-      "styleTags": ["social-card", "magazine", "editorial", "serif"],
+      "styleTags": [
+        "social-card",
+        "magazine",
+        "editorial",
+        "serif"
+      ],
       "source": "library/design/templates/magazine-poster",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -490,18 +1365,28 @@
         "height": 1500,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-magazine-poster",
       "preview": "card-magazine-poster/preview.png",
-      "previewVideo": "card-magazine-poster/preview.mp4"
+      "previewVideo": "card-magazine-poster/preview.mp4",
+      "useCase": "杂志封面金句海报，1200x1500 竖屏，静态单帧。",
+      "aiPrompt": "【骨架】杂志封面式金句海报卡（衬线排版 + 纸质配色），适合观点类内容分享。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「You don't need a designer to ship your f」\n- 「Clickable prototype in 90 seconds」\n- 「Investor deck from a napkin idea」\n- 「Your design system, auto-applied」\n- 「Landing pages & launch collateral」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1200x1500 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-reddit",
       "name": "Reddit 讨论分享卡",
       "description": "Reddit 帖子风格分享卡，含版块、票数与评论数信息位。",
-      "styleTags": ["social-card", "reddit", "community", "dark"],
+      "styleTags": [
+        "social-card",
+        "reddit",
+        "community",
+        "dark"
+      ],
       "source": "library/design/templates/social-reddit-card",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -510,18 +1395,28 @@
         "height": 900,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-reddit",
       "preview": "card-reddit/preview.png",
-      "previewVideo": "card-reddit/preview.mp4"
+      "previewVideo": "card-reddit/preview.mp4",
+      "useCase": "讨论分享卡·版块、票数与评论数，1200x900 横屏，静态单帧。",
+      "aiPrompt": "【骨架】Reddit 帖子风格分享卡，含版块、票数与评论数信息位。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「TIL my code reviewer asks LLMs to roast 」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1200x900 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-spotify",
       "name": "Spotify 播放卡",
       "description": "音乐播放器风格分享卡（封面 + 进度条 + 曲目信息），适合歌单/播客推荐。",
-      "styleTags": ["social-card", "music", "player", "green"],
+      "styleTags": [
+        "social-card",
+        "music",
+        "player",
+        "green"
+      ],
       "source": "library/design/templates/social-spotify-card",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -530,18 +1425,28 @@
         "height": 900,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-spotify",
       "preview": "card-spotify/preview.png",
-      "previewVideo": "card-spotify/preview.mp4"
+      "previewVideo": "card-spotify/preview.mp4",
+      "useCase": "播放卡，1200x900 横屏，静态单帧。",
+      "aiPrompt": "【骨架】音乐播放器风格分享卡（封面 + 进度条 + 曲目信息），适合歌单/播客推荐。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Sunday Afternoon」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1200x900 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-x-post",
       "name": "X 帖子卡片",
       "description": "X(Twitter) 单帖风格卡片，含头像、正文与互动数据位。",
-      "styleTags": ["social-card", "x", "post", "minimal"],
+      "styleTags": [
+        "social-card",
+        "x",
+        "post",
+        "minimal"
+      ],
       "source": "library/design/templates/social-x-post-card",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -550,18 +1455,28 @@
         "height": 900,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-x-post",
       "preview": "card-x-post/preview.png",
-      "previewVideo": "card-x-post/preview.mp4"
+      "previewVideo": "card-x-post/preview.mp4",
+      "useCase": "帖子卡片·头像、正文与互动数据位，1200x900 横屏，静态单帧。",
+      "aiPrompt": "【骨架】X(Twitter) 单帖风格卡片，含头像、正文与互动数据位。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「X Post Card · Markdown is Dead」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1200x900 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "dashboard-live",
       "name": "实时数据看板",
       "description": "实时指标看板模板，含 KPI 卡与图表区，适合运营/监控叙事。",
-      "styleTags": ["dashboard", "data", "monitor", "dark"],
+      "styleTags": [
+        "dashboard",
+        "data",
+        "monitor",
+        "dark"
+      ],
       "source": "library/design/templates/live-dashboard",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -570,18 +1485,28 @@
         "height": 900,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["tailwindcss"]
+        "cdnDeps": [
+          "tailwindcss"
+        ]
       },
       "fields": [],
       "path": "dashboard-live",
       "preview": "dashboard-live/preview.png",
-      "previewVideo": "dashboard-live/preview.mp4"
+      "previewVideo": "dashboard-live/preview.mp4",
+      "useCase": "实时数据看板·KPI 卡与图表区，1600x900 横屏，静态单帧。",
+      "aiPrompt": "【骨架】实时指标看板模板，含 KPI 卡与图表区，适合运营/监控叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Team Dashboard」\n- 「📋 Tasks · Active sprint」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x900 单帧截图（screenshot 协议）输出。",
+      "category": "数字与图表"
     },
     {
       "id": "deck-ib-pitch",
       "name": "投资路演 Deck",
       "description": "投行风格路演 Deck 首页，含估值/里程碑信息位，适合融资叙事。",
-      "styleTags": ["deck", "pitch", "finance", "bold"],
+      "styleTags": [
+        "deck",
+        "pitch",
+        "finance",
+        "bold"
+      ],
       "source": "library/design/templates/ib-pitch-book",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -590,18 +1515,28 @@
         "height": 1080,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "deck-ib-pitch",
       "preview": "deck-ib-pitch/preview.png",
-      "previewVideo": "deck-ib-pitch/preview.mp4"
+      "previewVideo": "deck-ib-pitch/preview.mp4",
+      "useCase": "投资路演 Deck·估值/里程碑，1920x1080 横屏，静态单帧。",
+      "aiPrompt": "【骨架】投行风格路演 Deck 首页，含估值/里程碑信息位，适合融资叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Open Design」\n- 「The case for investing, argued in eight 」\n- 「Enterprise AI design is closed, priced h」\n- 「OpenDesign installs & stars — rolling 36」\n- 「Where the round should price.」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1920x1080 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "deck-swiss",
       "name": "瑞士国际主义 Deck",
       "description": "瑞士国际主义网格排版 Deck，强对比色块与栅格，适合设计/品牌提案。",
-      "styleTags": ["deck", "swiss", "grid", "typography"],
+      "styleTags": [
+        "deck",
+        "swiss",
+        "grid",
+        "typography"
+      ],
       "source": "library/design/templates/deck-swiss-international",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -610,18 +1545,28 @@
         "height": 1080,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "deck-swiss",
       "preview": "deck-swiss/preview.png",
-      "previewVideo": "deck-swiss/preview.mp4"
+      "previewVideo": "deck-swiss/preview.mp4",
+      "useCase": "瑞士国际主义 Deck，1920x1080 横屏，静态单帧。",
+      "aiPrompt": "【骨架】瑞士国际主义网格排版 Deck，强对比色块与栅格，适合设计/品牌提案。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「The Open-Core Bet. Growth vs Burn. One D」\n- 「Four numbers the board already trusts — 」\n- 「Fund the enterprise edition now, or fund」\n- 「Four paths forward. One keeps the missio」\n- 「Hold the roadmap」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1920x1080 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "deck-guizang",
       "name": "归藏编辑式 Deck",
       "description": "中文编辑风格幻灯片模板，适合长文观点与知识分享。",
-      "styleTags": ["deck", "editorial", "chinese", "minimal"],
+      "styleTags": [
+        "deck",
+        "editorial",
+        "chinese",
+        "minimal"
+      ],
       "source": "library/design/templates/deck-guizang-editorial",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -630,18 +1575,28 @@
         "height": 1080,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "deck-guizang",
       "preview": "deck-guizang/preview.png",
-      "previewVideo": "deck-guizang/preview.mp4"
+      "previewVideo": "deck-guizang/preview.mp4",
+      "useCase": "归藏编辑式 Deck，1920x1080 横屏，静态单帧。",
+      "aiPrompt": "【骨架】中文编辑风格幻灯片模板，适合长文观点与知识分享。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Write an annual plan like a world-class 」\n- 「The design-tool market is being unbundle」\n- 「Three audiences, one shared objection — 」\n- 「The offer, re-set for FY26.」\n- 「From a GitHub star to a closed deal.」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1920x1080 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "poster-velar",
       "name": "奢华地产落地页",
       "description": "高端地产风格落地页首屏（暗金配色 + 衬线标题），适合品牌质感展示。",
-      "styleTags": ["landing", "luxury", "real-estate", "serif"],
+      "styleTags": [
+        "landing",
+        "luxury",
+        "real-estate",
+        "serif"
+      ],
       "source": "library/design/templates/velar-luxury-real-estate",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -650,19 +1605,29 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "poster-velar",
       "preview": "poster-velar/preview.png",
       "previewSkip": true,
-      "previewSkipReason": "Chrome headless 截图 90s 硬杀超时（模板无限动画卡死），回退静态 preview.png"
+      "previewSkipReason": "Chrome headless 截图 90s 硬杀超时（模板无限动画卡死），回退静态 preview.png",
+      "useCase": "奢华地产落地页，1600x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】高端地产风格落地页首屏（暗金配色 + 衬线标题），适合品牌质感展示。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Velar. — Luxury Real Estate」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "poster-ve-midnight",
       "name": "午夜编辑式海报",
       "description": "午夜蓝黑编辑式排版海报，大字号层级强，适合主题宣言类片头。",
-      "styleTags": ["poster", "editorial", "dark", "typography"],
+      "styleTags": [
+        "poster",
+        "editorial",
+        "dark",
+        "typography"
+      ],
       "source": "library/design/templates/ve-midnight-editorial",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -671,18 +1636,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "poster-ve-midnight",
       "preview": "poster-ve-midnight/preview.png",
-      "previewVideo": "poster-ve-midnight/preview.mp4"
+      "previewVideo": "poster-ve-midnight/preview.mp4",
+      "useCase": "午夜编辑式海报，1600x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】午夜蓝黑编辑式排版海报，大字号层级强，适合主题宣言类片头。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「18 Months of Runway, By Design」\n- 「Four Acts, One Number」\n- 「The Headline Answer」\n- 「Structurally Low Burn Is the Reason Runw」\n- 「Cloud Inference On Our Books」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-blog",
       "name": "博客文章头图卡",
       "description": "博客/文章首屏卡片，含标题、作者与阅读时长信息位。",
-      "styleTags": ["blog", "article", "clean", "reading"],
+      "styleTags": [
+        "blog",
+        "article",
+        "clean",
+        "reading"
+      ],
       "source": "library/design/templates/blog-post",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -691,18 +1666,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-blog",
       "preview": "card-blog/preview.png",
-      "previewVideo": "card-blog/preview.mp4"
+      "previewVideo": "card-blog/preview.mp4",
+      "useCase": "博客文章头图卡·标题、作者与阅读时长，1400x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】博客/文章首屏卡片，含标题、作者与阅读时长信息位。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Why we rewrote our sync engine in Rust」\n- 「The trigger: GC pauses we couldn't fix」\n- 「What we kept; what we threw out」\n- 「What I'd do differently」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1400x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-invoice",
       "name": "账单/收据卡",
       "description": "结构化账单文档卡，适合费用说明与业务叙事场景。",
-      "styleTags": ["document", "invoice", "business", "clean"],
+      "styleTags": [
+        "document",
+        "invoice",
+        "business",
+        "clean"
+      ],
       "source": "library/design/templates/invoice",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -711,18 +1696,28 @@
         "height": 1500,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-invoice",
       "preview": "card-invoice/preview.png",
-      "previewVideo": "card-invoice/preview.mp4"
+      "previewVideo": "card-invoice/preview.mp4",
+      "useCase": "账单/收据卡，1200x1500 竖屏，静态单帧。",
+      "aiPrompt": "【骨架】结构化账单文档卡，适合费用说明与业务叙事场景。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「From」\n- 「Bill to」\n- 「Wire / ACH (USD)」\n- 「Online payment」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1200x1500 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-pricing",
       "name": "定价方案页",
       "description": "SaaS 定价三栏方案页，含套餐对比与 CTA，适合产品发布叙事。",
-      "styleTags": ["pricing", "saas", "landing", "comparison"],
+      "styleTags": [
+        "pricing",
+        "saas",
+        "landing",
+        "comparison"
+      ],
       "source": "library/design/templates/pricing-page",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -731,18 +1726,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["tailwindcss"]
+        "cdnDeps": [
+          "tailwindcss"
+        ]
       },
       "fields": [],
       "path": "card-pricing",
       "preview": "card-pricing/preview.png",
-      "previewVideo": "card-pricing/preview.mp4"
+      "previewVideo": "card-pricing/preview.mp4",
+      "useCase": "定价方案页·套餐对比与 CTA，1600x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】SaaS 定价三栏方案页，含套餐对比与 CTA，适合产品发布叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「One flat rate. No throttling.」\n- 「Solo」\n- 「Team」\n- 「Enterprise」\n- 「Plan comparison」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-saas-landing",
       "name": "SaaS 产品落地页",
       "description": "现代 SaaS 落地页首屏（标题 + 副文案 + 产品截图位），适合产品介绍片头。",
-      "styleTags": ["landing", "saas", "product", "modern"],
+      "styleTags": [
+        "landing",
+        "saas",
+        "product",
+        "modern"
+      ],
       "source": "library/design/templates/saas-landing",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -751,18 +1756,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["tailwindcss"]
+        "cdnDeps": [
+          "tailwindcss"
+        ]
       },
       "fields": [],
       "path": "card-saas-landing",
       "preview": "card-saas-landing/preview.png",
-      "previewVideo": "card-saas-landing/preview.mp4"
+      "previewVideo": "card-saas-landing/preview.mp4",
+      "useCase": "产品落地页，1600x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】现代 SaaS 落地页首屏（标题 + 副文案 + 产品截图位），适合产品介绍片头。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「File sync that doesn't eat your bandwidt」\n- 「Block-level diffs」\n- 「End-to-end encrypted」\n- 「Honest pricing」\n- 「Used by teams at」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-weekly-update",
       "name": "产品周报卡",
       "description": "产品周报/更新日志风格卡，分区块列出改动与指标，适合团队同步叙事。",
-      "styleTags": ["update", "report", "changelog", "clean"],
+      "styleTags": [
+        "update",
+        "report",
+        "changelog",
+        "clean"
+      ],
       "source": "library/design/templates/weekly-update",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -771,18 +1786,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-weekly-update",
       "preview": "card-weekly-update/preview.png",
-      "previewVideo": "card-weekly-update/preview.mp4"
+      "previewVideo": "card-weekly-update/preview.mp4",
+      "useCase": "产品周报卡，1400x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】产品周报/更新日志风格卡，分区块列出改动与指标，适合团队同步叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「One number, one decision.」\n- 「The stars are up. The unit economics are」\n- 「The proof, line by line.」\n- 「Why conversion slipped.」\n- 「One thing broke the pattern.」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1400x1000 单帧截图（screenshot 协议）输出。",
+      "category": "数字与图表"
     },
     {
       "id": "card-team-okrs",
       "name": "团队 OKR 看板卡",
       "description": "OKR 目标与关键结果看板卡，适合季度规划与复盘叙事。",
-      "styleTags": ["okr", "planning", "business", "grid"],
+      "styleTags": [
+        "okr",
+        "planning",
+        "business",
+        "grid"
+      ],
       "source": "library/design/templates/team-okrs",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -791,18 +1816,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-team-okrs",
       "preview": "card-team-okrs/preview.png",
-      "previewVideo": "card-team-okrs/preview.mp4"
+      "previewVideo": "card-team-okrs/preview.mp4",
+      "useCase": "团队 OKR 看板卡，1600x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】OKR 目标与关键结果看板卡，适合季度规划与复盘叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Q4 FY25 · Northwind」\n- 「This quarter at a glance」\n- 「Top movers (this week)」\n- 「Blockers」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-finance-report",
       "name": "财务报告卡",
       "description": "财务季报风格数据卡，含收支指标与图表位，适合经营叙事。",
-      "styleTags": ["finance", "report", "charts", "corporate"],
+      "styleTags": [
+        "finance",
+        "report",
+        "charts",
+        "corporate"
+      ],
       "source": "library/design/templates/finance-report",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -811,18 +1846,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-finance-report",
       "preview": "card-finance-report/preview.png",
-      "previewVideo": "card-finance-report/preview.mp4"
+      "previewVideo": "card-finance-report/preview.mp4",
+      "useCase": "财务报告卡·收支指标与图表位，1600x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】财务季报风格数据卡，含收支指标与图表位，适合经营叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Headline KPIs」\n- 「Revenue & costs」\n- 「Revenue · trailing 12 months」\n- 「Operating costs」\n- 「P&L summary」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x1000 单帧截图（screenshot 协议）输出。",
+      "category": "数字与图表"
     },
     {
       "id": "card-eng-runbook",
       "name": "工程 Runbook 卡",
       "description": "工程运维手册风格文档卡（步骤 + 命令块），适合技术分享叙事。",
-      "styleTags": ["engineering", "runbook", "docs", "dark"],
+      "styleTags": [
+        "engineering",
+        "runbook",
+        "docs",
+        "dark"
+      ],
       "source": "library/design/templates/eng-runbook",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -831,18 +1876,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-eng-runbook",
       "preview": "card-eng-runbook/preview.png",
-      "previewVideo": "card-eng-runbook/preview.mp4"
+      "previewVideo": "card-eng-runbook/preview.mp4",
+      "useCase": "工程 Runbook 卡，1400x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】工程运维手册风格文档卡（步骤 + 命令块），适合技术分享叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「auth-service」\n- 「01Service summary」\n- 「Dependencies」\n- 「02Alerts you might wake up to」\n- 「03Common procedures」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1400x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-pm-spec",
       "name": "产品需求文档卡",
       "description": "PRD 需求文档风格卡，含目标/范围/指标区块，适合产品评审叙事。",
-      "styleTags": ["spec", "product", "docs", "structured"],
+      "styleTags": [
+        "spec",
+        "product",
+        "docs",
+        "structured"
+      ],
       "source": "library/design/templates/pm-spec",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -851,18 +1906,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-pm-spec",
       "preview": "card-pm-spec/preview.png",
-      "previewVideo": "card-pm-spec/preview.mp4"
+      "previewVideo": "card-pm-spec/preview.mp4",
+      "useCase": "产品需求文档卡·目标/范围/指标，1400x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】PRD 需求文档风格卡，含目标/范围/指标区块，适合产品评审叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Two-factor authentication for the Northw」\n- 「ProblemWhat hurts today, and for whom.」\n- 「Goals & non-goalsWhat this spec ships, a」\n- 「✓Goals」\n- 「×Non-goals」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1400x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-hr-onboarding",
       "name": "入职引导卡",
       "description": "新员工入职清单风格卡，分阶段列出事项，适合团队介绍叙事。",
-      "styleTags": ["onboarding", "hr", "checklist", "friendly"],
+      "styleTags": [
+        "onboarding",
+        "hr",
+        "checklist",
+        "friendly"
+      ],
       "source": "library/design/templates/hr-onboarding",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -871,18 +1936,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-hr-onboarding",
       "preview": "card-hr-onboarding/preview.png",
-      "previewVideo": "card-hr-onboarding/preview.mp4"
+      "previewVideo": "card-hr-onboarding/preview.mp4",
+      "useCase": "入职引导卡，1400x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】新员工入职清单风格卡，分阶段列出事项，适合团队介绍叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Welcome, Maya. Let's make your first 90 」\n- 「Day 1 · Monday」\n- 「First week timeline」\n- 「30 · 60 · 90 day milestones」\n- 「Find your footing」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1400x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-html-ppt-pitch",
       "name": "融资路演 Deck",
       "description": "创业融资路演 Deck 首屏（问题/方案/牵引力分栏），适合商业叙事片头。",
-      "styleTags": ["deck", "pitch", "startup", "bold"],
+      "styleTags": [
+        "deck",
+        "pitch",
+        "startup",
+        "bold"
+      ],
       "source": "library/design/templates/html-ppt-pitch-deck",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -891,18 +1966,28 @@
         "height": 1080,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-html-ppt-pitch",
       "preview": "card-html-ppt-pitch/preview.png",
-      "previewVideo": "card-html-ppt-pitch/preview.mp4"
+      "previewVideo": "card-html-ppt-pitch/preview.mp4",
+      "useCase": "融资路演 Deck，1920x1080 横屏，静态单帧。",
+      "aiPrompt": "【骨架】创业融资路演 Deck 首屏（问题/方案/牵引力分栏），适合商业叙事片头。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「The design tool built for the agent era.」\n- 「Every design tool assumes a human moves 」\n- 「Closed by default」\n- 「$500/seat, one vendor」\n- 「The handoff still breaks」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1920x1080 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-html-ppt-weekly",
       "name": "HTML 周报 Deck",
       "description": "HTML 周报幻灯片模板，指标 + 要点混排，适合周期性汇报叙事。",
-      "styleTags": ["deck", "weekly", "report", "clean"],
+      "styleTags": [
+        "deck",
+        "weekly",
+        "report",
+        "clean"
+      ],
       "source": "library/design/templates/html-ppt-weekly-report",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -911,18 +1996,28 @@
         "height": 1080,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-html-ppt-weekly",
       "preview": "card-html-ppt-weekly/preview.png",
-      "previewVideo": "card-html-ppt-weekly/preview.mp4"
+      "previewVideo": "card-html-ppt-weekly/preview.mp4",
+      "useCase": "周报 Deck，1920x1080 横屏，静态单帧。",
+      "aiPrompt": "【骨架】HTML 周报幻灯片模板，指标 + 要点混排，适合周期性汇报叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Star 涨了 18%， 安装量却持平。」\n- 「Star 上涨、安装持平、激活下滑」\n- 「18% 的增长从哪来」\n- 「不修激活，安装量将停在 ~4.15K/周」\n- 「决策：把第 4 个付费渠道测试的预算，改投到激活漏斗重建。」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1920x1080 单帧截图（screenshot 协议）输出。",
+      "category": "数字与图表"
     },
     {
       "id": "card-poster-hero",
       "name": "主视觉海报卡",
       "description": "大字主视觉海报（hero 排版），适合活动/发布类强冲击片头。",
-      "styleTags": ["poster", "hero", "bold", "typography"],
+      "styleTags": [
+        "poster",
+        "hero",
+        "bold",
+        "typography"
+      ],
       "source": "library/design/templates/poster-hero",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -931,18 +2026,28 @@
         "height": 1500,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-poster-hero",
       "preview": "card-poster-hero/preview.png",
-      "previewVideo": "card-poster-hero/preview.mp4"
+      "previewVideo": "card-poster-hero/preview.mp4",
+      "useCase": "主视觉海报卡，1200x1500 竖屏，静态单帧。",
+      "aiPrompt": "【骨架】大字主视觉海报（hero 排版），适合活动/发布类强冲击片头。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「HTML Anything」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1200x1500 单帧截图（screenshot 协议）输出。",
+      "category": "文字与标题"
     },
     {
       "id": "card-resume-modern",
       "name": "现代简历卡",
       "description": "现代简历/个人介绍版式，适合人物介绍与团队展示叙事。",
-      "styleTags": ["resume", "profile", "clean", "document"],
+      "styleTags": [
+        "resume",
+        "profile",
+        "clean",
+        "document"
+      ],
       "source": "library/design/templates/resume-modern",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -951,18 +2056,28 @@
         "height": 1600,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-resume-modern",
       "preview": "card-resume-modern/preview.png",
-      "previewVideo": "card-resume-modern/preview.mp4"
+      "previewVideo": "card-resume-modern/preview.mp4",
+      "useCase": "现代简历卡，1200x1600 竖屏，静态单帧。",
+      "aiPrompt": "【骨架】现代简历/个人介绍版式，适合人物介绍与团队展示叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「林清禾」\n- 「个人简介」\n- 「工作经历」\n- 「公开项目」\n- 「教育」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1200x1600 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-waitlist",
       "name": "候补名单落地页",
       "description": "产品预发布候补名单页版式（邮箱收集 + 社会证明），适合上线预热叙事。",
-      "styleTags": ["landing", "waitlist", "launch", "minimal"],
+      "styleTags": [
+        "landing",
+        "waitlist",
+        "launch",
+        "minimal"
+      ],
       "source": "library/design/templates/waitlist-page",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -971,18 +2086,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["tailwindcss"]
+        "cdnDeps": [
+          "tailwindcss"
+        ]
       },
       "fields": [],
       "path": "card-waitlist",
       "preview": "card-waitlist/preview.png",
-      "previewVideo": "card-waitlist/preview.mp4"
+      "previewVideo": "card-waitlist/preview.mp4",
+      "useCase": "候补名单落地页，1600x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】产品预发布候补名单页版式（邮箱收集 + 社会证明），适合上线预热叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Meridian is almost here」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-docs-page",
       "name": "文档站首屏卡",
       "description": "开发者文档站版式（侧栏 + 正文 + 代码块），适合技术教程叙事。",
-      "styleTags": ["docs", "developer", "clean", "sidebar"],
+      "styleTags": [
+        "docs",
+        "developer",
+        "clean",
+        "sidebar"
+      ],
       "source": "library/design/templates/docs-page",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -991,18 +2116,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-docs-page",
       "preview": "card-docs-page/preview.png",
-      "previewVideo": "card-docs-page/preview.mp4"
+      "previewVideo": "card-docs-page/preview.mp4",
+      "useCase": "文档站首屏卡，1600x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】开发者文档站版式（侧栏 + 正文 + 代码块），适合技术教程叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Quickstart」\n- 「1. Install the CLI」\n- 「2. Authenticate」\n- 「3. Sync a folder」\n- 「Excluding files」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-github-dashboard",
       "name": "GitHub 项目看板",
       "description": "GitHub 仓库数据看板版式（star/issue/PR 指标 + 活动流），适合开源叙事。",
-      "styleTags": ["github", "dashboard", "dev", "dark"],
+      "styleTags": [
+        "github",
+        "dashboard",
+        "dev",
+        "dark"
+      ],
       "source": "library/design/templates/github-dashboard",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -1011,18 +2146,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-github-dashboard",
       "preview": "card-github-dashboard/preview.png",
-      "previewVideo": "card-github-dashboard/preview.mp4"
+      "previewVideo": "card-github-dashboard/preview.mp4",
+      "useCase": "项目看板，1600x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】GitHub 仓库数据看板版式（star/issue/PR 指标 + 活动流），适合开源叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「nexu-io/open-design」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x1000 单帧截图（screenshot 协议）输出。",
+      "category": "数字与图表"
     },
     {
       "id": "card-email-marketing",
       "name": "营销邮件卡",
       "description": "营销邮件版式（主视觉 + 卖点 + CTA），适合活动推广叙事。",
-      "styleTags": ["email", "marketing", "campaign", "bold"],
+      "styleTags": [
+        "email",
+        "marketing",
+        "campaign",
+        "bold"
+      ],
       "source": "library/design/templates/email-marketing",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -1031,18 +2176,28 @@
         "height": 1400,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-email-marketing",
       "preview": "card-email-marketing/preview.png",
-      "previewVideo": "card-email-marketing/preview.mp4"
+      "previewVideo": "card-email-marketing/preview.mp4",
+      "useCase": "营销邮件卡，1200x1400 竖屏，静态单帧。",
+      "aiPrompt": "【骨架】营销邮件版式（主视觉 + 卖点 + CTA），适合活动推广叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Meet the Axis Pro. A sneaker that runs.」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1200x1400 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-digital-eguide",
       "name": "电子指南封面卡",
       "description": "电子指南/白皮书封面版式，适合知识产品发布叙事。",
-      "styleTags": ["eguide", "content", "editorial", "cover"],
+      "styleTags": [
+        "eguide",
+        "content",
+        "editorial",
+        "cover"
+      ],
       "source": "library/design/templates/digital-eguide",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -1051,18 +2206,28 @@
         "height": 1600,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-digital-eguide",
       "preview": "card-digital-eguide/preview.png",
-      "previewVideo": "card-digital-eguide/preview.mp4"
+      "previewVideo": "card-digital-eguide/preview.mp4",
+      "useCase": "电子指南封面卡，1200x1600 竖屏，静态单帧。",
+      "aiPrompt": "【骨架】电子指南/白皮书封面版式，适合知识产品发布叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「The Creator's Style & Format guide」\n- 「What's inside.」\n- 「Write like you talk — only sharper.」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1200x1600 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-meeting-notes",
       "name": "会议纪要卡",
       "description": "会议纪要版式（议题/决议/待办），适合项目复盘叙事。",
-      "styleTags": ["notes", "meeting", "document", "clean"],
+      "styleTags": [
+        "notes",
+        "meeting",
+        "document",
+        "clean"
+      ],
       "source": "library/design/templates/meeting-notes",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -1071,18 +2236,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-meeting-notes",
       "preview": "card-meeting-notes/preview.png",
-      "previewVideo": "card-meeting-notes/preview.mp4"
+      "previewVideo": "card-meeting-notes/preview.mp4",
+      "useCase": "会议纪要卡，1400x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】会议纪要版式（议题/决议/待办），适合项目复盘叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Growth squad weekly · W42」\n- 「Agenda」\n- 「Decisions」\n- 「What we agreed to, on the record」\n- 「Action items」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1400x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-kanban",
       "name": "看板进度卡",
       "description": "看板列式进度版式，适合研发流程与项目状态叙事。",
-      "styleTags": ["kanban", "agile", "planning", "grid"],
+      "styleTags": [
+        "kanban",
+        "agile",
+        "planning",
+        "grid"
+      ],
       "source": "library/design/templates/kanban-board",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -1091,18 +2266,28 @@
         "height": 1000,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-kanban",
       "preview": "card-kanban/preview.png",
-      "previewVideo": "card-kanban/preview.mp4"
+      "previewVideo": "card-kanban/preview.mp4",
+      "useCase": "看板进度卡，1600x1000 横屏，静态单帧。",
+      "aiPrompt": "【骨架】看板列式进度版式，适合研发流程与项目状态叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Sprint pulse」\n- 「Top contributors」\n- 「Blocked」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1600x1000 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-kami-deck",
       "name": "纸感极简 Deck",
       "description": "日式纸感极简幻灯片版式，留白充足，适合观点与美学叙事。",
-      "styleTags": ["deck", "minimal", "paper", "japanese"],
+      "styleTags": [
+        "deck",
+        "minimal",
+        "paper",
+        "japanese"
+      ],
       "source": "library/design/templates/kami-deck",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -1111,18 +2296,28 @@
         "height": 1080,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-kami-deck",
       "preview": "card-kami-deck/preview.png",
-      "previewVideo": "card-kami-deck/preview.mp4"
+      "previewVideo": "card-kami-deck/preview.mp4",
+      "useCase": "纸感极简 Deck，1920x1080 横屏，静态单帧。",
+      "aiPrompt": "【骨架】日式纸感极简幻灯片版式，留白充足，适合观点与美学叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「Gut microbes track deep sleep, not total」\n- 「The field: fast-moving, still noisy.」\n- 「The gap no cohort has closed.」\n- 「Design: what we actually ran.」\n- 「What moved, and what didn't.」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1920x1080 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     },
     {
       "id": "card-frontend-slides",
       "name": "前端分享 Deck",
       "description": "前端技术分享 Deck 版式（代码 + 要点），适合技术布道叙事。",
-      "styleTags": ["deck", "frontend", "tech", "dark"],
+      "styleTags": [
+        "deck",
+        "frontend",
+        "tech",
+        "dark"
+      ],
       "source": "library/design/templates/frontend-slides",
       "origin": "nexu-io/openmotion (github, local clone)",
       "render": {
@@ -1131,12 +2326,17 @@
         "height": 1080,
         "protocol": "screenshot",
         "needsGsap": false,
-        "cdnDeps": ["google-fonts"]
+        "cdnDeps": [
+          "google-fonts"
+        ]
       },
       "fields": [],
       "path": "card-frontend-slides",
       "preview": "card-frontend-slides/preview.png",
-      "previewVideo": "card-frontend-slides/preview.mp4"
+      "previewVideo": "card-frontend-slides/preview.mp4",
+      "useCase": "前端分享 Deck，1920x1080 横屏，静态单帧。",
+      "aiPrompt": "【骨架】前端技术分享 Deck 版式（代码 + 要点），适合技术布道叙事。\n【可替换项】（catalog 尚未声明 fields，以下内容位取自 index.html 现文案，建议先补声明再用）\n- 「AI Workflow 101」\n- 「Agenda」\n- 「Why now: agents on your desktop」\n- 「The shift is already at your desk」\n- 「Your files are the interface」\n【禁止改动】保持 index.html 的栅格、字体与配色不变；只替换上面列出的内容位文案与图片（该模板尚未声明 {{...}} 占位符，替换前需先补 fields），按 1920x1080 单帧截图（screenshot 协议）输出。",
+      "category": "语义结构"
     }
   ]
 }
