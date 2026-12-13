@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang='zh-CN'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>科技红·品牌片头</title>
+<style>
+:root{
+  --bg-deep:#120005;
+  --red:#FF2D45;
+  --red-neon:#FF5A6A;
+  --red-deep:#8F0A1F;
+  --ink:#FFFFFF;
+  --ink-mute:rgba(255,255,255,.78);
+  --font-cn:'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',sans-serif;
+  --font-en:'Helvetica Neue',Arial,sans-serif;
+  --pad-x:8vw;
+  --gap:2.4vh;
+  --radius-chip:999px;
+  --grid-size:64px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:#0b0004;overflow:hidden}
+#stage{position:relative;width:100vw;height:100vh;overflow:hidden;background:var(--bg-deep)}
+.layer{position:absolute;inset:0}
+/* L1 */
+#l1{background:
+  radial-gradient(120% 70% at 50% -8%,rgba(255,45,69,.68) 0%,rgba(255,45,69,0) 58%),
+  radial-gradient(90% 60% at 50% 108%,rgba(143,10,31,.82) 0%,rgba(143,10,31,0) 62%),
+  linear-gradient(180deg,#24030b 0%,#120005 48%,#080002 100%)}
+#glowOrb{position:absolute;left:50%;top:6%;width:120vw;height:120vw;margin-left:-60vw;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,90,106,.58) 0%,rgba(255,45,69,.22) 38%,rgba(255,45,69,0) 68%);
+  filter:blur(8px)}
+#grid{position:absolute;inset:-14% -10%;
+  background-image:
+    linear-gradient(rgba(255,255,255,.08) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px);
+  background-size:var(--grid-size) var(--grid-size);transform-origin:50% 0%;
+  -webkit-mask-image:radial-gradient(ellipse 62% 48% at 50% 42%,#000 25%,transparent 80%);
+          mask-image:radial-gradient(ellipse 62% 48% at 50% 42%,#000 25%,transparent 80%)}
+/* L2 */
+#l2{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 var(--pad-x)}
+#techLines{position:absolute;left:0;right:0;top:23%;height:16vw}
+#lineA,#lineB{position:absolute;height:1px;background:linear-gradient(90deg,rgba(255,45,69,0),rgba(255,90,106,.9),rgba(255,45,69,0))}
+#lineA{left:4%;width:26%;top:28%}
+#lineB{right:4%;width:26%;top:72%}
+#rings{position:absolute;left:50%;top:33%;width:0;height:0}
+.ring{position:absolute;left:0;top:0;width:44vw;height:44vw;margin:-22vw 0 0 -22vw;border-radius:50%;border:1px solid rgba(255,90,106,.6)}
+#markWrap{position:relative;width:22vw;height:22vw;margin-bottom:var(--gap)}
+#mark{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 18px rgba(255,45,69,.7))}
+#brandName{font-family:var(--font-cn);font-weight:900;font-size:18vw;line-height:1.05;letter-spacing:.01em;color:var(--ink);margin-top:1vh}
+#brandName .ch{display:inline-block;will-change:transform,opacity}
+#brandEn{font-family:var(--font-en);font-weight:700;font-size:3.5vw;letter-spacing:.42em;text-indent:.42em;color:#FF6B7A;margin-top:1.8vh;text-transform:uppercase}
+#divider{height:1px;width:50vw;margin:2.4vh auto 0;background:linear-gradient(90deg,rgba(255,45,69,0),#FF5A6A,rgba(255,45,69,0));transform-origin:50% 50%}
+#chips{display:flex;gap:3vw;justify-content:center;margin-top:3.4vh;flex-wrap:wrap}
+.chip{font-family:var(--font-cn);font-size:3.2vw;letter-spacing:.08em;color:rgba(255,255,255,.95);
+  padding:1.4vh 4vw;border:1px solid rgba(255,90,106,.6);border-radius:var(--radius-chip);
+  background:rgba(255,45,69,.16)}
+#tagline{font-family:var(--font-cn);font-weight:500;font-size:4.6vw;letter-spacing:.14em;color:var(--ink-mute);margin-top:3.8vh}
+#subline{font-family:var(--font-cn);font-size:3.2vw;letter-spacing:.18em;color:rgba(255,255,255,.55);margin-top:1.8vh}
+/* L3 */
+#l3{pointer-events:none;overflow:hidden}
+#beam{position:absolute;top:-15%;left:0;width:38vw;height:130%;
+  background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,120,135,.32),rgba(255,255,255,.95),rgba(255,120,135,.32),rgba(255,255,255,0));
+  filter:blur(14px);mix-blend-mode:screen}
+#grain{position:absolute;inset:0;opacity:.13;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>")}
+#vignette{position:absolute;inset:0;
+  background:radial-gradient(ellipse 78% 58% at 50% 46%,rgba(0,0,0,0) 38%,rgba(6,0,2,.82) 100%)}
+</style>
+</head>
+<body>
+<div id='stage'>
+  <div class='layer' id='l1' data-layer='L1'>
+    <div id='glowOrb'></div>
+    <div id='grid'></div>
+  </div>
+  <div class='layer' id='l2' data-layer='L2'>
+    <div id='techLines'><div id='lineA'></div><div id='lineB'></div></div>
+    <div id='rings'><div class='ring'></div><div class='ring'></div><div class='ring'></div></div>
+    <div id='markWrap'>
+      <svg id='mark' viewBox='0 0 100 100' fill='none'>
+        <defs>
+          <linearGradient id='g1' x1='0' y1='0' x2='1' y2='1'>
+            <stop offset='0' stop-color='#FF5A6A'/>
+            <stop offset='1' stop-color='#C11230'/>
+          </linearGradient>
+        </defs>
+        <path d='M50 4 L88 27 L88 73 L50 96 L12 73 L12 27 Z' stroke='url(#g1)' stroke-width='4'/>
+        <path d='M50 24 L70 36 L70 64 L50 76 L30 64 L30 36 Z' stroke='#FF5A6A' stroke-width='2.5' opacity='.8'/>
+        <circle cx='50' cy='50' r='6' fill='#FF2D45'/>
+      </svg>
+    </div>
+    <div id='brandName'>{{brandName}}</div>
+    <div id='brandEn'>{{brandEn}}</div>
+    <div id='divider'></div>
+    <div id='chips'>
+      <div class='chip'>极速</div>
+      <div class='chip'>稳定</div>
+      <div class='chip'>安全</div>
+    </div>
+    <div id='tagline'>{{tagline}}</div>
+    <div id='subline'>{{subline}}</div>
+  </div>
+  <div class='layer' id='l3' data-layer='L3'>
+    <div id='beam'></div>
+    <div id='grain'></div>
+    <div id='vignette'></div>
+  </div>
+</div>
+<script src='motion.js'></script>
+</body>
+</html>

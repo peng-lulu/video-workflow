@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>真图包装 · 产品卡</title>
+<style>
+:root{
+  --accent:#ff7a45;
+  --accent-soft:rgba(255, 122, 69, 0.28);
+  --ink:#f6f7fb;
+  --muted:#9aa2b8;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#07080c;color:var(--ink);
+  font-family:"Inter","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+#stage{position:relative;width:100vw;height:100vh;overflow:hidden}
+#bg{position:absolute;inset:-6%;will-change:transform;
+  background:
+    radial-gradient(46% 46% at 16% 10%, var(--accent-soft), transparent 70%),
+    radial-gradient(42% 42% at 88% 90%, rgba(0,190,255,.20), transparent 70%),
+    #07080c}
+#glow{position:absolute;left:-10%;top:52%;width:60%;height:46%;filter:blur(80px);
+  background:radial-gradient(closest-side, var(--accent-soft), transparent);pointer-events:none}
+#vignette{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(120% 90% at 50% 45%, transparent 45%, rgba(0,0,0,.62) 100%)}
+.frame{position:absolute;overflow:hidden;will-change:clip-path,opacity}
+.shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;will-change:transform,filter}
+.shade{position:absolute;inset:0;pointer-events:none}
+.txt{will-change:transform,opacity,filter}
+.kicker{text-transform:uppercase;letter-spacing:.26em;font-weight:600}
+.title{margin:0;font-weight:800;letter-spacing:-.03em;line-height:1.04}
+.sub{margin:0}
+.tag{position:absolute;right:5%;top:5.5%;font-size:13px;letter-spacing:.18em;
+  padding:8px 14px;border:1px solid rgba(255,255,255,.16);border-radius:999px;color:var(--muted);
+  text-transform:uppercase}
+.bar{position:absolute;left:5%;right:5%;bottom:4.2%;height:2px;background:rgba(255,255,255,.12)}
+.bar i{display:block;height:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+.wipe{position:absolute;inset:0;pointer-events:none;opacity:0;will-change:transform;
+  background:linear-gradient(90deg,transparent,#07080c 34%,#07080c 66%,transparent)}
+.frame{left:5%;top:8%;width:90%;height:74%;border-radius:22px;
+  box-shadow:0 40px 120px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.08)}
+.shade{background:linear-gradient(180deg,rgba(7,8,12,0) 38%,rgba(7,8,12,.82) 100%)}
+.caption{position:absolute;left:5%;bottom:9%;width:72%}
+.kicker{font-size:15px;color:var(--accent);margin-bottom:14px}
+.title{font-size:62px}
+.sub{font-size:20px;color:var(--muted);margin-top:16px}
+.tag{top:5%}
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div id="bg"></div>
+    <div id="glow"></div>
+      <div class="frame">
+        <img class="shot" src="__IMG_1__" alt="">
+        <div class="shade"></div>
+      </div>
+    <div id="vignette"></div>
+    <div class="caption">
+      <div class="txt kicker">{{kicker}}</div>
+      <h1 class="txt title">{{title}}</h1>
+      <p class="txt sub">{{sub}}</p>
+    </div>
+    
+    <div class="tag">包装 · 1280×720</div>
+    <div class="bar"><i id="progress"></i></div>
+    <div class="wipe" id="wipe"></div>
+  </div>
+  <script src="motion.js"></script>
+</body>
+</html>

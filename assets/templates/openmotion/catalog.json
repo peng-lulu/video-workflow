@@ -4,6 +4,182 @@
   "description": "本地模板库——从 nexu-io/openmotion 开源仓库精选，本地 headless Chrome 渲染，零 PAT 依赖",
   "templates": [
     {
+      "id": "red-tech-brand-intro",
+      "name": "科技红·品牌片头",
+      "styleTags": [
+        "brand",
+        "tech",
+        "intro",
+        "red"
+      ],
+      "source": "ai-generate",
+      "category": "文字与标题",
+      "render": {
+        "type": "motion",
+        "width": 720,
+        "height": 1280,
+        "duration": 15,
+        "protocol": "window.__timelines.main.render(t)",
+        "fps": 10
+      },
+      "fields": [
+        {
+          "name": "brandName",
+          "label": "品牌名",
+          "type": "text",
+          "required": true,
+          "default": "星核科技"
+        },
+        {
+          "name": "brandEn",
+          "label": "英文副标",
+          "type": "text",
+          "required": false,
+          "default": "NEXUS CORE"
+        },
+        {
+          "name": "tagline",
+          "label": "品牌标语",
+          "type": "text",
+          "required": true,
+          "default": "让算力触手可及"
+        },
+        {
+          "name": "subline",
+          "label": "副标语",
+          "type": "text",
+          "required": false,
+          "default": "以算力，连接世界"
+        }
+      ],
+      "path": "red-tech-brand-intro",
+      "author": "local",
+      "editable": false,
+      "description": "深红科技底片上光带扫入、同心环脉冲，SVG 品牌标记旋转落定，品牌名逐字上浮，英文副标、分隔线、卖点标签与标语依次登场，收尾光带扫出。",
+      "useCase": "竖屏科技品牌 15 秒广告片头，Logo 落定 + 品牌名逐字揭示 + 三大卖点标签。",
+      "layers": [
+        {
+          "id": "L1",
+          "name": "底片层",
+          "role": "L1",
+          "description": "品牌红径向渐变、科技网格、顶部光晕，无文字"
+        },
+        {
+          "id": "L2",
+          "name": "信息层",
+          "role": "L2",
+          "description": "SVG 品牌标记、同心环、科技线、品牌名逐字、英文副标、分隔线、卖点标签、标语、副标语"
+        },
+        {
+          "id": "L3",
+          "name": "光学层",
+          "role": "L3",
+          "description": "扫光光带、噪点颗粒、四周渐晕，pointer-events none"
+        },
+        {
+          "id": "L4",
+          "name": "秒表层",
+          "role": "L4",
+          "description": "render(t) 单一时间轴：0-1.6s 光带快速入场，1.6-2.4s 标记落定，2.4-3.6s 品牌名，4-5.2s 副标与分隔线，5.2-6.2s 标签，9.6-10.6s 标语，10.8-11.7s 副标语，13.2s 收尾"
+        }
+      ],
+      "motionPlan": {
+        "beats": [
+          {
+            "at": 0.0,
+            "name": "入场",
+            "description": "0-1.6s 网格淡入、红色光带快速横向扫过"
+          },
+          {
+            "at": 1.6,
+            "name": "标记落定",
+            "description": "1.6-2.4s 品牌标记旋转缩放入位，同心环依次脉冲外扩"
+          },
+          {
+            "at": 2.4,
+            "name": "品牌名揭示",
+            "description": "2.4-3.6s 品牌名逐字上浮，随后呼吸光晕"
+          },
+          {
+            "at": 4.0,
+            "name": "副标与分隔线",
+            "description": "4-5.2s 英文副标淡入、分隔线横向展开"
+          },
+          {
+            "at": 5.2,
+            "name": "卖点标签",
+            "description": "5.2-6.2s 三个标签依次上浮"
+          },
+          {
+            "at": 9.6,
+            "name": "标语",
+            "description": "9.6-10.6s 品牌标语淡入"
+          },
+          {
+            "at": 10.8,
+            "name": "副标语",
+            "description": "10.8-11.7s 副标语淡入上浮"
+          },
+          {
+            "at": 13.2,
+            "name": "收尾",
+            "description": "13.2-15s 信息淡出、标记脉冲、光带扫出"
+          }
+        ],
+        "easing": "easeOutCubic",
+        "loopSafe": false
+      }
+    },
+    {
+      "id": "real-photo-wrap",
+      "name": "真图包装 · 产品卡",
+      "styleTags": [
+        "wrap",
+        "real-photo",
+        "product",
+        "warm"
+      ],
+      "source": "template-creator",
+      "category": "图片与转场",
+      "render": {
+        "type": "motion",
+        "width": 1280,
+        "height": 720,
+        "fps": 10,
+        "duration": 5,
+        "protocol": "window.__timelines.main.render(t)"
+      },
+      "fields": [
+        {
+          "name": "kicker",
+          "label": "眉标",
+          "type": "text",
+          "required": false,
+          "default": "PRODUCT · 2026"
+        },
+        {
+          "name": "title",
+          "label": "主标题",
+          "type": "text",
+          "required": true,
+          "default": "真图包装卡"
+        },
+        {
+          "name": "sub",
+          "label": "副标题",
+          "type": "text",
+          "required": false,
+          "default": "真图 + 动效叠加 + 文字"
+        }
+      ],
+      "path": "real-photo-wrap",
+      "preview": "real-photo-wrap/preview.png",
+      "author": "local",
+      "editable": false,
+      "description": "真图入场 + 字幕条包装 + 收尾扫光",
+      "useCase": "产品口播配图包装"
+    },
+    {
       "id": "motion-studies",
       "name": "生成式运动研究",
       "styleTags": ["generative", "motion-design", "abstract", "dark"],
