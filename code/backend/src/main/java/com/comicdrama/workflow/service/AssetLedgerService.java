@@ -307,7 +307,12 @@ public class AssetLedgerService {
      */
     public List<Map<String, Object>> normalizeAiCostumes(Object raw, String style) {
         List<Map<String, Object>> out = new ArrayList<>();
-        if (!(raw instanceof List<?> list)) return out;
+        // 入参既可能是 Java List，也可能是 Jackson 的 ArrayNode（控制器直接传 JsonNode 时）——必须都吃
+        Object listObj = raw;
+        if (raw instanceof com.fasterxml.jackson.databind.JsonNode node && node.isArray()) {
+            listObj = objectMapper.convertValue(node, List.class);
+        }
+        if (!(listObj instanceof List<?> list)) return out;
         String token = styleToken(style);
         int seq = 0;
         for (Object o : list) {

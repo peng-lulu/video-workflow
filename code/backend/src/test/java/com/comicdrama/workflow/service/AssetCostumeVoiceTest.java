@@ -137,6 +137,22 @@ class AssetCostumeVoiceTest {
         assertEquals("CS02", out.get(1).get("id"));
     }
 
+    /** 控制器传进来的是 Jackson ArrayNode 而不是 java.util.List，这条路径必须也通 */
+    @Test
+    void normalizeAiCostumes_shouldAcceptJacksonArrayNode() throws Exception {
+        ObjectMapper om = new ObjectMapper();
+        AssetLedgerService svc = new AssetLedgerService(om);
+        var node = om.readTree("[{\"name\":\"黑色斗篷\",\"type\":\"剧装\",\"silhouette\":\"厚重外披\","
+                + "\"primaryColor\":\"黑\",\"material\":\"厚呢\",\"pattern\":\"无\","
+                + "\"accessorySet\":\"无\",\"wearer\":\"陈默\"}]");
+
+        List<Map<String, Object>> out = svc.normalizeAiCostumes(node, "电影感");
+
+        assertEquals(1, out.size(), "ArrayNode 入参必须能解析，实际：" + out);
+        assertEquals("CS01", out.get(0).get("id"));
+        assertTrue(String.valueOf(out.get(0).get("prompt")).contains("服化道设定图"));
+    }
+
     @Test
     void normalizeAiCostumes_shouldIgnoreEmptyAndNonListInput() {
         AssetLedgerService svc = new AssetLedgerService(new ObjectMapper());
