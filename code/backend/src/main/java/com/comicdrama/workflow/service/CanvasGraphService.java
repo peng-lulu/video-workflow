@@ -849,6 +849,16 @@ public class CanvasGraphService {
             if (!identity.isBlank()) textLock.append("道具").append(name).append("：").append(identity).append("；");
         }
 
+        // 12-14 铁律：豆包生图上传参考图 >8 张必然 180s 超时（实测 15 张 → 超时失败）
+        // 超出部分丢弃，并在接线单里说明（宁可少参考，不要整条失败）
+        final int MAX_REF_IMAGES = 8;
+        if (refImages.size() > MAX_REF_IMAGES) {
+            int dropped = refImages.size() - MAX_REF_IMAGES;
+            refImages = new ArrayList<>(refImages.subList(0, MAX_REF_IMAGES));
+            sheet.add("（参考图超出上限，已丢弃 " + dropped + " 张，仅用文字台账约束）");
+            log.warn("[canvas-frame] 参考图 {} 张超过上限 {}，丢弃 {}", MAX_REF_IMAGES + dropped, MAX_REF_IMAGES, dropped);
+        }
+
         boolean hasCast = !castNames.isEmpty() || sc != null;
         StringBuilder prompt = new StringBuilder(str(shot.get("prompt")));
         if (hasCast && textLock.length() > 0) prompt.append(" 【台账锁】").append(textLock);

@@ -176,9 +176,25 @@ final class CanvasPrompts {
                     }
                 }
             }
+            // 12-14：模型有时在 characterIds 里塞台账外的编号（如 CH10-CH14）→ 逐个按名字反查
+            if (refs.isEmpty()) {
+                for (JsonNode cid : s.path("characterIds")) {
+                    String v = cid.asText("").trim();
+                    for (Map<String, Object> ch : characters) {
+                        String nm = String.valueOf(ch.get("name"));
+                        if ((nm.contains(v) || v.contains(nm)) && !refs.contains(String.valueOf(ch.get("id")))) {
+                            refs.add(String.valueOf(ch.get("id")));
+                        }
+                    }
+                }
+            }
             if (refs.isEmpty() && !characterIds.isEmpty()) {
-                refs.addAll(characterIds);
-                issues.add(issue(idx, "castRefs 缺失，已回落为全台账角色"));
+                // 12-14：全台账回落会把 13 张参考图塞进生图请求 → 豆包必超时；只取前 3 个
+                for (String id : characterIds) {
+                    if (refs.size() >= 3) break;
+                    refs.add(id);
+                }
+                issues.add(issue(idx, "castRefs 缺失，已回落为前 3 个台账角色（参考图上限）"));
             }
 
             String sceneRef = s.path("sceneId").asText("").trim();
