@@ -32,10 +32,14 @@ public class MagpieClient {
     @Value("${magpie.base-url:http://127.0.0.1:3425}")
     private String baseUrl;
 
-    @Value("${magpie.text-model:subq/subq-savant-1.4}")
+    @Value("${magpie.text-model:subq/subq-savant-latest}")
     private String textModel;
 
-    @Value("${magpie.vision-chain:subq/subq-savant-1.4,auto/minimax-m3.1-flash,auto/glm-5.4}")
+    /** 文本生成 max_tokens（长 JSON 输出必须给足；12-14 默认 3000 不够 14 镜分镜） */
+    @Value("${magpie.chat-max-tokens:16000}")
+    private int chatMaxTokens;
+
+    @Value("${magpie.vision-chain:subq/subq-savant-latest,siliconflow/THUDM/GLM-Z1-9B-0414,auto/minimax-m3.1-flash}")
     private String visionChain;
 
     @Value("${magpie.image-model:teleai-maas/Xing-Image2.0}")
@@ -80,20 +84,42 @@ public class MagpieClient {
 
     /** 文本生成：model 为网关内模型 id（如 doubao/qwen3-8-max） */
     public Mono<String> chat(String prompt, String modelId) {
+        return chat(prompt, modelId, chatMaxTokens);
+    }
+
+    /**
+     * 文本生成（可指定 max_tokens）。
+     * ⚠️ 12-14 实测：不传 max_tokens 时，推理型模型输出长 JSON（分镜 14 镜）会
+     * finish_reason=length → content 为空 → 下游解析失败。必须给足预算。
+     */
+    public Mono<String> chat(String prompt, String modelId, int maxTokens) {
         Map<String, Object> body = Map.of(
                 "model", modelId,
-                "messages", new Object[]{Map.of("role", "user", "content", prompt)});
-        log.info("[Magpie] chat model={}, promptLen={}", modelId, prompt.length());
+                "messages", new Object[]{Map.of("role", "user", "content", prompt)},
+                "max_tokens", maxTokens);
+        log.info("[Magpie] chat model={}, promptLen={}, maxTokens={}", modelId, prompt.length(), maxTokens);
         return webClient.post().uri(baseUrl + "/v1/chat/completions")
                 .header("Content-Type", "application/json")
                 .bodyValue(body)
                 .retrieve().bodyToMono(String.class)
-                .timeout(Duration.ofSeconds(300))
+                .timeout(Duration.ofSeconds(600))
                 .map(json -> {
                     try {
                         JsonNode n = objectMapper.readTree(json);
-                        JsonNode c = n.path("choices").path(0).path("message").path("content");
-                        return c.isMissingNode() || c.isNull() ? "" : c.asText();
+                        JsonNode choice = n.path("choices").path(0);
+                        JsonNode c = choice.path("message").path("content");
+                        if (c.isMissingNode() || c.isNull() || c.asText().isBlank()) {
+                            String fr = choice.path("finish_reason").asText("");
+                            String reasoning = choice.path("message").path("reasoning_content").asText("");
+                            log.warn("[Magpie] 空 content：model={}, finish_reason={}, reasoningLen={}, rawHead={}",
+                                    modelId, fr, reasoning.length(),
+                                    json == null ? "null" : json.substring(0, Math.min(300, json.length())));
+                            // 推理型模型把预算烧在 reasoning 上时，正文可能为空 → 抛错让上层换模型/重试
+                            throw new RuntimeException("magpie 返回空内容（finish_reason=" + fr + "）");
+                        }
+                        return c.asText();
+                    } catch (RuntimeException e) {
+                        throw e;
                     } catch (Exception e) {
                         throw new RuntimeException("magpie 返回解析失败: " + e.getMessage());
                     }

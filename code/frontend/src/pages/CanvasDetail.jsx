@@ -2250,10 +2250,15 @@ function StoryboardNode({ id, data, selected, ...p }) {
             className="w-11 px-1 py-0.5 rounded bg-bg-elevated border border-border-default text-[10px] text-text-primary" />
         </label>
         <label className="text-[10px] text-text-muted flex items-center gap-0.5">
-          镜数≤
-          <input type="number" min={1} max={16} value={data.maxShots ?? 6}
+          镜数
+          <input type="number" min={1} max={24} value={data.maxShots ?? 6}
             onChange={(e) => ctx.onPatch({ maxShots: Number(e.target.value) || 6 })}
-            className="w-10 px-1 py-0.5 rounded bg-bg-elevated border border-border-default text-[10px] text-text-primary" />
+            className="w-9 px-1 py-0.5 rounded bg-bg-elevated border border-border-default text-[10px] text-text-primary" />
+          ~
+          <input type="number" min={1} max={24} value={data.minShots ?? 4}
+            onChange={(e) => ctx.onPatch({ minShots: Number(e.target.value) || 4 })}
+            className="w-9 px-1 py-0.5 rounded bg-bg-elevated border border-border-default text-[10px] text-text-primary" />
+          镜
         </label>
       </div>
 

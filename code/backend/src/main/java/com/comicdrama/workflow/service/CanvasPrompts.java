@@ -84,6 +84,43 @@ final class CanvasPrompts {
                 + "\n【一句话剧情】\n" + story;
     }
 
+    /**
+     * 分镜两段式·第一段：只出「镜纲」（镜号/景别/时长/意图/角色/场景），
+     * 不写长 prompt、不写 continuity —— 输出短、不会被网关截断。
+     */
+    static String buildShotOutlinePrompt(String story, int minShots, int maxShots, int targetDuration,
+                                         String aspectLock, String styleLock, List<String> chIds, List<String> scIds) {
+        StringBuilder locked = new StringBuilder();
+        if (!chIds.isEmpty()) locked.append("- 角色 id（必须引用）：").append(String.join("、", chIds)).append("\n");
+        if (!scIds.isEmpty()) locked.append("- 场景 id（必须引用）：").append(String.join("、", scIds)).append("\n");
+        return "你是漫剧导演。先出镜纲（不要写画面描述，那是下一步的事）。\n\n"
+                + "【锁台账】\n"
+                + "- 总时长：" + targetDuration + "s（各镜 duration 之和落在 ±15% 内）\n"
+                + "- 画幅：" + aspectLock + "\n"
+                + "- 镜数：" + minShots + "-" + maxShots + " 镜（不得少于 " + minShots + " 镜）\n"
+                + "- 风格：" + styleLock + "\n"
+                + locked
+                + "\n【输出】只输出一个 JSON 对象，不要代码块、不要解释文字：\n"
+                + "{\"shots\":[{\"id\":\"S01_C01\",\"name\":\"镜名4-8字\",\"shotType\":\"特写|近景|中景|中远景|全景\","
+                + "\"duration\":整数4-15,\"coreIntent\":\"核心意图4-8字\",\"action\":\"动作动词短语\","
+                + "\"cameraMove\":\"运镜方向+幅度\",\"characterIds\":[\"CH01\"],\"sceneId\":\"SC01\","
+                + "\"dialogue\":\"台词（无则空串）\",\"sound\":\"声音设计\",\"lens\":\"如35mm\"}]}\n"
+                + "每个镜头的 prompt 字段留空（下一步统一补写）。\n"
+                + "\n【一句话剧情】\n" + story;
+    }
+
+    /** 从模型散文里抠出第一个 JSON 数组（续写分镜用；容忍 ```json 包裹与前后废话） */
+    static JsonNode parseJsonArray(ObjectMapper objectMapper, String raw) throws Exception {
+        if (raw == null || raw.isBlank()) throw new IllegalArgumentException("模型返回空");
+        String t = raw.trim()
+                .replaceAll("(?s)^```[a-zA-Z]*\\s*", "")
+                .replaceAll("(?s)\\s*```$", "")
+                .trim();
+        int a = t.indexOf('['), b = t.lastIndexOf(']');
+        if (a < 0 || b <= a) throw new IllegalArgumentException("未找到 JSON 数组：" + tail(t, 120));
+        return objectMapper.readTree(t.substring(a, b + 1));
+    }
+
     /** 从模型散文里抠出第一个 JSON 对象（容忍 ```json 包裹与前后废话） */
     static JsonNode parseJsonObject(ObjectMapper objectMapper, String raw) throws Exception {
         if (raw == null || raw.isBlank()) throw new IllegalArgumentException("模型返回空");

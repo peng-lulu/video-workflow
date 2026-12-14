@@ -105,6 +105,15 @@ public final class AssetExtractor {
     private static final Pattern SPEAKER = Pattern.compile(
             "(?:^|[\\n，。！？；：\\s])([\\u4e00-\\u9fa5]{2,3})(?:说|道|问|答|喊|笑|哭|低声说|轻声说)(?:[：:，。])");
 
+    /** 对白行（「红孩儿：台词」「村长：快点！」）——剧本最常见的台词写法 */
+    private static final Pattern DIALOGUE = Pattern.compile(
+            "(?:^|[\\n。！？；])([\\u4e00-\\u9fa5]{2,4})[：:]");
+
+    /** 对白前缀里的章节词，不是角色名（风格：/角色：/旁白：/弹幕：…） */
+    private static final Set<String> DIALOGUE_NOT_PERSON = Set.of(
+            "风格", "角色", "场景", "道具", "人物", "旁白", "字幕", "弹幕", "片尾", "时间", "地点",
+            "画风", "提示词", "声效", "音效", "镜头", "备注", "说明", "台词", "对白");
+
     /** 场景后缀（长的优先匹配） */
     private static final String[] SCENE_SUFFIXES = {
             "图书馆", "咖啡馆", "地铁站", "办公室", "会议室", "地下室", "镜子前", "镜前",
@@ -168,6 +177,11 @@ public final class AssetExtractor {
         Map<String, Integer> score = new LinkedHashMap<>();
         collect(ACTION.matcher(text), score, 2);
         collect(SPEAKER.matcher(text), score, 2);
+        Matcher dm = DIALOGUE.matcher(text);
+        while (dm.find()) {
+            String n = dm.group(1);
+            if (!DIALOGUE_NOT_PERSON.contains(n)) score.merge(n, 2, Integer::sum);
+        }
         collect(POSSESS.matcher(text), score, 1);
         List<String> out = new ArrayList<>();
         List<String> dropped = new ArrayList<>();
