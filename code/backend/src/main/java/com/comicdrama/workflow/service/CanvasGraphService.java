@@ -224,6 +224,9 @@ public class CanvasGraphService {
     private final SkillRegistry skillRegistry;
     private final SkillRunService skillRunService;
     private final ContinuityService continuity;
+    /** 节点能力注册表：节点类型的唯一真源（2026-12-14，照 BeefTV capability registry 引入） */
+    private final com.comicdrama.workflow.canvas.capability.CapabilityRegistry capabilities =
+            com.comicdrama.workflow.canvas.capability.BuiltinCapabilities.registry();
 
     public CanvasGraphService(ObjectMapper objectMapper, MagpieClient magpieClient,
                               AiController aiController,
@@ -240,6 +243,11 @@ public class CanvasGraphService {
         this.skillRegistry = skillRegistry;
         this.skillRunService = skillRunService;
         this.continuity = continuity;
+    }
+
+    /** 能力注册表（供 /schema 端点与执行器查表用） */
+    public com.comicdrama.workflow.canvas.capability.CapabilityRegistry capabilities() {
+        return capabilities;
     }
 
     // ==================== 图读写 ====================
@@ -627,7 +635,13 @@ public class CanvasGraphService {
         Map<String, Object> combined = new LinkedHashMap<>();
         for (String key : new String[]{"characters", "scenes", "props", "costumes"}) {
             List<Map<String, Object>> list = new ArrayList<>(asMaps(existing.get(key)));
-            list.addAll(asMaps(partial.get(key)));
+            // 12-14 标准方案：AI 来源条目显式标 origin=AI（准入判定只拦 RULE 来源）
+            for (Map<String, Object> it : asMaps(partial.get(key))) {
+                Map<String, Object> m = new LinkedHashMap<>(it);
+                m.putIfAbsent("origin", "AI");
+                m.putIfAbsent("confidence", 0.8);
+                list.add(m);
+            }
             combined.put(key, list);
         }
         return writeLedger(graph, assetLedger.normalize(combined, style), null);
@@ -752,6 +766,12 @@ public class CanvasGraphService {
     /** 带画风锁的版本：风格 token 追加到提示词末尾（【画风】段）。 */
     public Map<String, Object> buildFrameRequest(Map<String, Object> shot, Map<String, Object> cast, String size,
                                                  Map<String, Object> style) {
+        return buildFrameRequest(shot, cast, size, style, "keyframe");
+    }
+
+    /** refBudgetType：参考图预算按目标节点类型从能力注册表取（keyframe=8 / video=4 / preview=6） */
+    public Map<String, Object> buildFrameRequest(Map<String, Object> shot, Map<String, Object> cast, String size,
+                                                 Map<String, Object> style, String refBudgetType) {
         List<Map<String, Object>> characters = asMaps(cast.get("characters"));
         List<Map<String, Object>> scenes = asMaps(cast.get("scenes"));
         List<Map<String, Object>> props = asMaps(cast.get("props"));
@@ -849,14 +869,16 @@ public class CanvasGraphService {
             if (!identity.isBlank()) textLock.append("道具").append(name).append("：").append(identity).append("；");
         }
 
-        // 12-14 铁律：豆包生图上传参考图 >8 张必然 180s 超时（实测 15 张 → 超时失败）
+        // 参考图预算来自能力注册表（keyframe=8 / video=4 / board=6…），不再硬编码常量
         // 超出部分丢弃，并在接线单里说明（宁可少参考，不要整条失败）
-        final int MAX_REF_IMAGES = 8;
-        if (refImages.size() > MAX_REF_IMAGES) {
-            int dropped = refImages.size() - MAX_REF_IMAGES;
+        final int MAX_REF_IMAGES = Math.max(0, capabilities.maxReferenceInputs(refBudgetType));
+        int refsUsed = refImages.size();
+        int refsDropped = 0;
+        if (refsUsed > MAX_REF_IMAGES) {
+            refsDropped = refsUsed - MAX_REF_IMAGES;
             refImages = new ArrayList<>(refImages.subList(0, MAX_REF_IMAGES));
-            sheet.add("（参考图超出上限，已丢弃 " + dropped + " 张，仅用文字台账约束）");
-            log.warn("[canvas-frame] 参考图 {} 张超过上限 {}，丢弃 {}", MAX_REF_IMAGES + dropped, MAX_REF_IMAGES, dropped);
+            sheet.add("（参考图超出上限，已丢弃 " + refsDropped + " 张，仅用文字台账约束）");
+            log.warn("[canvas-frame] 参考图 {} 张超过上限 {}，丢弃 {}", refsUsed, MAX_REF_IMAGES, refsDropped);
         }
 
         boolean hasCast = !castNames.isEmpty() || sc != null;
@@ -1088,7 +1110,9 @@ public class CanvasGraphService {
         setStatus(data, "running", "");
         try {
             Map<String, Object> outputs;
-            switch (type) {
+            // 2026-14：执行器查表（能力注册表），不再 switch 类型 —— 加节点只改描述符
+            String executorKey = capabilities.require(type).executorKey();
+            switch (executorKey) {
                 case "text" -> outputs = runText(data);
                 case "cast" -> outputs = runCast(graph, node, data);
                 // storyboard 是设计文档里的类型名，director 是历史实现名，两者同一执行器
@@ -1100,7 +1124,7 @@ public class CanvasGraphService {
                 case "render" -> outputs = runRender(graph, node, data);
                 case "skill" -> outputs = runSkill(graph, node, data);
                 case "image" -> outputs = runImage(node, data);
-                default -> throw new IllegalArgumentException("未知节点类型: " + type);
+                default -> throw new IllegalArgumentException("未知节点执行器: " + executorKey);
             }
             ((ObjectNode) node).set("outputs", objectMapper.valueToTree(outputs));
             // 12-14 修复：前端读 data.outputs，而后端只写 node.outputs → 界面永远看到空产物
@@ -1180,6 +1204,41 @@ public class CanvasGraphService {
         }
         cast.put("missingImages", missing);
         return cast;
+    }
+
+    /**
+     * 只补空字段，不新增条目：把已有台账条目的空 identity/prompt 补上，
+     * 但绝不因规则匹配引入新角色/场景/道具（规则会把「村民/优秀志愿者/村口草垛」当新资产）。
+     */
+    private void backfillLedgerOnly(ObjectNode graph, String story,
+                                    List<Map<String, Object>> shots, String style) {
+        Map<String, Object> existing = collectCast(graph);
+        Map<String, Object> rule = assetLedger.extract(story, shots, existing, style);
+        Map<String, Object> keep = new LinkedHashMap<>();
+        for (String key : new String[]{"characters", "scenes", "props", "costumes"}) {
+            Map<String, Map<String, Object>> byName = new LinkedHashMap<>();
+            for (Map<String, Object> it : asMaps(existing.get(key))) {
+                byName.put(str(it.get("name")), it);
+            }
+            List<Map<String, Object>> merged = new ArrayList<>();
+            for (Map<String, Object> it : asMaps(rule.get(key))) {
+                Map<String, Object> cur = byName.get(str(it.get("name")));
+                if (cur == null) continue;                 // ← 规则新增的一律丢弃
+                Map<String, Object> m = new LinkedHashMap<>(cur);
+                for (String f : new String[]{"identity", "prompt", "anchor", "lighting"}) {
+                    if (str(m.get(f)).isBlank() && !str(it.get(f)).isBlank()) m.put(f, str(it.get(f)));
+                }
+                merged.add(m);
+            }
+            // 台账里有、规则没提到的也保留
+            for (Map<String, Object> it : asMaps(existing.get(key))) {
+                if (!merged.stream().anyMatch(x -> str(x.get("name")).equals(str(it.get("name"))))) {
+                    merged.add(it);
+                }
+            }
+            keep.put(key, merged);
+        }
+        writeLedger(graph, keep, null);
     }
 
     /**
@@ -1273,10 +1332,12 @@ public class CanvasGraphService {
         Map<String, Object> shotsOut = CanvasPrompts.shotsFromModel(objectMapper, model, characters, scenes,
                 maxShots, minShots, targetDuration);
 
-        // 分镜出完立刻回写资产台账（老李：资产先于分镜）：模型新立的人物/场景 + 镜头文本里抽出的道具
+        // 分镜出完立刻回写资产台账（老李：资产先于分镜）
+        // 12-14 修正：规则提取只用来「补空字段」，不再新增条目 ——
+        // 之前每跑一次分镜就把「村民/金角崩溃/村口草垛/优秀志愿者」这类碎片灌进台账（19 条无图资产）
         try {
             mergeAssets(graph, modelCast(model), style);
-            extractAssets(graph, story, asMaps(shotsOut.get("shots")), style);
+            backfillLedgerOnly(graph, story, asMaps(shotsOut.get("shots")), style);
         } catch (Exception e) {
             // 资产提取失败不阻断分镜产出
             log.warn("[canvas-director] 资产提取失败: {}", e.getMessage());
@@ -1661,7 +1722,7 @@ public class CanvasGraphService {
                 index++;
                 String clipId = str(shot.get("id"));
                 try {
-                    Map<String, Object> inj = buildFrameRequest(shot, cast, "512x288", styleOf(graph));
+                    Map<String, Object> inj = buildFrameRequest(shot, cast, "512x288", styleOf(graph), "preview");
                     if (Boolean.TRUE.equals(inj.get("needCast"))) {
                         throw new IllegalStateException("未连资产(cast)，禁止裸生成");
                     }
@@ -1762,7 +1823,7 @@ public class CanvasGraphService {
         // 智能预演：低清帧图只验证构图/走位，通过后再出高清
         boolean preview = data.path("preview").asBoolean(false);
         String size = preview ? "512x288" : data.path("size").asText("1024x576");
-        Map<String, Object> inj = buildFrameRequest(shot, cast, size, styleOf(graph));
+        Map<String, Object> inj = buildFrameRequest(shot, cast, size, styleOf(graph), "keyframe");
         if (Boolean.TRUE.equals(inj.get("needCast"))) {
             throw new IllegalStateException("先配置 cast：本镜未连任何资产(cast)节点，禁止裸生成首帧");
         }
@@ -1845,7 +1906,7 @@ public class CanvasGraphService {
             shot.put("ageVariant", data.path("ageVariant").asText(""));
         }
         Map<String, Object> cast = collectCast(graph);
-        Map<String, Object> inj = buildFrameRequest(shot, cast, data.path("size").asText("1024x576"), styleOf(graph));
+        Map<String, Object> inj = buildFrameRequest(shot, cast, data.path("size").asText("1024x576"), styleOf(graph), "video");
         if (Boolean.TRUE.equals(inj.get("needCast"))) {
             throw new IllegalStateException("先配置 cast：本镜未连任何资产(cast)节点，禁止裸生成视频");
         }
@@ -2415,6 +2476,8 @@ public class CanvasGraphService {
         out.put("outputHandles", OUTPUT_HANDLES);
         out.put("edgeRules", EDGE_RULES);
         out.put("nodeTypes", List.of("text", "storyboard", "cast", "board", "preview", "keyframe", "video", "render", "skill"));
+        // 2026-14：能力注册表（节点类型的唯一真源；前端据此渲染面板/连线校验，不再硬编码四份表）
+        out.putAll(capabilities.toSchema());
         return out;
     }
 

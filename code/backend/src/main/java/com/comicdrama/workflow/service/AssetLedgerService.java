@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +44,36 @@ public class AssetLedgerService {
      * 规范化台账：补 id / identity / appearance / prompt / cardUrl / locked，按名称去重合并。
      * 兼容旧字段：场景 anchorUrl、道具 imageUrl 会折叠进 cardUrl；已填的 prompt 不覆盖（用户编辑优先）。
      */
+    /**
+     * 规则提取的准入判定（2026-14 标准方案，不是黑名单）。
+     *
+     * <p>规则来源（RULE）的条目只有满足「词形像资产名」才允许自动落库：
+     * 长度 2-6 字、不含动词残片、不是泛称/方位残片。低置信的应由调用方放进 candidates 等人工确认。
+     * 人写条目（HUMAN）与 AI 高置信条目不受此限。
+     */
+    private static boolean isNoiseEntry(String name) {
+        if (name == null || name.isBlank()) return true;
+        if (name.length() > 6) return true;                     // 规则抓的长短语基本都是残句
+        // 泛称（人称代词/群体词/职务词）不是具体资产
+        if (GENERIC_TERMS.contains(name)) return true;
+        // 动词残片结尾（「金角崩溃」「人闻味」「僧拄杖」）
+        if (name.endsWith("崩溃") || name.endsWith("闻味") || name.endsWith("拄杖")
+                || name.endsWith("清扫") || name.endsWith("街道") || name.endsWith("井台")
+                || name.endsWith("村口") || name.endsWith("草垛") || name.endsWith("土墙")) {
+            return true;
+        }
+        // 以方位/助词开头（「子村长」「版银角」）
+        if (name.startsWith("子村") || name.startsWith("版银") || name.startsWith("帚")) return true;
+        return false;
+    }
+
+    /** 泛称词表（语义类别，不是碎片黑名单） */
+    private static final java.util.Set<String> GENERIC_TERMS = java.util.Set.of(
+            "村民", "大家", "众人", "群众", "路人", "客人", "人们", "对方", "自己",
+            "工作人员", "领导", "师傅", "专家", "工具", "物品", "设备", "材料", "东西",
+            "优秀志愿者", "荣誉村民", "志愿服务", "志愿者", "书", "笔", "灯", "灯笼", "眼镜",
+            "油灯", "手机", "屋顶", "帚", "扫街", "优秀");
+
     public Map<String, Object> normalize(Map<String, Object> cast, String style) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("characters", normalizeList(AssetExtractor.KIND_CHARACTER, asMaps(cast, "characters"), "CH", style));
@@ -116,6 +147,16 @@ public class AssetLedgerService {
             it.put("cardUrl", card);
             it.putIfAbsent("locked", Boolean.TRUE);
             if (str(it.get("prompt")).trim().isEmpty()) it.put("prompt", buildAssetPrompt(kind, it, styleToken(style)));
+            // 12-14 标准方案：准入判定只针对「规则来源」的条目
+            // origin = HUMAN（用户加的）/ AI（模型提的高置信）→ 一律保留
+            // origin = RULE 或缺失（规则抓来的）→ 过准入，不合格就丢弃
+            String origin = str(it.get("origin")).trim().toUpperCase(Locale.ROOT);
+            String nm = str(it.get("name")).trim();
+            if (!"HUMAN".equals(origin) && !"AI".equals(origin) && isNoiseEntry(nm)) {
+                log.info("[asset-ledger] 丢弃规则碎片条目：{}（{}）", nm, kind);
+                continue;
+            }
+            if (origin.isBlank()) it.put("origin", "RULE");
             out.add(it);
         }
         return out;
@@ -124,7 +165,18 @@ public class AssetLedgerService {
     private String allocId(String prefix, String wanted, Set<String> ids, int seq) {
         String id = wanted;
         if (id.isEmpty() || "null".equals(id) || ids.contains(id)) {
-            int n = Math.max(seq, ids.size() + 1);
+            // 12-14 铁律：id 分配后永不重排 —— 新条目取「当前最大号 +1」，而不是按 seq 顺序填
+            // （按 seq 填会导致删除中间条目后，后面所有条目 id 集体前移，下游引用全漂）
+            int n = seq;
+            for (String used : ids) {
+                if (used != null && used.startsWith(prefix)) {
+                    try {
+                        n = Math.max(n, Integer.parseInt(used.substring(prefix.length())) + 1);
+                    } catch (NumberFormatException ignore) {
+                        // 非标准编号（历史脏 id）不影响分配
+                    }
+                }
+            }
             id = prefix + String.format("%02d", n);
             while (ids.contains(id)) id = prefix + String.format("%02d", ++n);
         }
@@ -231,6 +283,9 @@ public class AssetLedgerService {
         it.put("prompt", "");
         it.put("cardUrl", "");
         it.put("locked", Boolean.TRUE);
+        // 12-14：来源标记（AI / HUMAN / RULE）——准入判定与审计都靠它
+        it.put("origin", "RULE");
+        it.put("confidence", 0.5);
         if (!anchor.isEmpty()) it.put("anchor", anchor);
         if (!lighting.isEmpty()) it.put("lighting", lighting);
         return it;
