@@ -1090,7 +1090,7 @@ function CanvasFlow({ canvasId, onNavigate }) {
 
   // 画布内大图预览（不再开新标签）：点任意缩略图/资产图弹出，Esc 或点遮罩关闭。
   const openLightbox = useCallback((url) => {
-    if (!url) return
+    if (!url || typeof url !== 'string') return
     setLightbox(url)
   }, [])
 
@@ -1585,7 +1585,13 @@ function CanvasFlow({ canvasId, onNavigate }) {
         <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-8"
           onClick={() => setLightbox(null)}>
           <img src={lightbox} alt="" onClick={(e) => e.stopPropagation()}
+            onError={(e) => { e.target.style.opacity = 0 }}
+            onLoad={(e) => { e.target.style.opacity = 1; e.target.nextElementSibling?.classList.add('hidden') }}
             className="max-w-full max-h-full object-contain rounded-md shadow-2xl" />
+          <div className="hidden absolute text-white/70 text-sm">
+            图片加载失败：{lightbox}
+            <br />（可能是相对路径在外部地址 / 文件已被清理）
+          </div>
           <div className="absolute top-4 right-4 flex items-center gap-2">
             <a href={lightbox} target="_blank" rel="noreferrer"
               className="px-2 py-1 rounded bg-white/10 text-white/80 text-xs hover:bg-white/20">原始文件</a>
@@ -2125,7 +2131,7 @@ function Thumb({ url, kind, onOpen }) {
     },
   } : {}
   return (
-    <button onClick={onOpen} {...drag}
+    <button onClick={() => onOpen?.(url)} {...drag}
       title="点击看大图，可拖到画布"
       className="block w-full rounded overflow-hidden border border-border-default bg-bg-elevated">
       {kind === 'video'
@@ -2428,6 +2434,7 @@ function CastNode({ id, data, selected, ...p }) {
   const ctx = useContextActions({ ...p, id, data })
   const [open, setOpen] = useState(false)
   const [genBusy, setGenBusy] = useState({})   // `${kind}:${itemId}` -> true
+  const [peek, setPeek] = useState('')          // 无图资产点开的详情卡 `${kind}:${itemId}`
   const set = (patch) => ctx.onPatch(patch)
   const listOf = (k) => data[k.key] || []
   const total = LEDGER_KINDS.reduce((n, k) => n + listOf(k).length, 0)
@@ -2528,7 +2535,7 @@ function CastNode({ id, data, selected, ...p }) {
                       e.stopPropagation()
                       const u = urlOfItem(it)
                       if (u) ctx.onOpenLightbox?.(u)
-                      else ctx.onNotice?.('这条资产还没有图：点「生成」出图')
+                      else setPeek((p) => (p === `${k.kind}:${it.id}` ? '' : `${k.kind}:${it.id}`))
                     }}
                     title={`${it.id} ${it.name}\n${it.identity || it.anchor || ''}\n参考图：${urlOfItem(it) || '缺失（点「生成」出图）'}${
                       it.state ? `\n状态：${[it.state.holder, it.state.position, it.state.direction, it.state.damaged].filter(Boolean).join('·') || '无'}` : ''}\n点击看原图 · 拖到画布建独立节点`}
@@ -2562,6 +2569,27 @@ function CastNode({ id, data, selected, ...p }) {
             </div>
           )
         })}
+        {(() => {
+          const [kind, iid] = (peek || '').split(':')
+          const k = LEDGER_KINDS.find((x) => x.kind === kind)
+          const it = k && listOf(k).find((x) => x.id === iid)
+          if (!k || !it) return null
+          return (
+            <div className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-1 space-y-0.5">
+              <div className="flex items-center gap-1">
+                <span className="text-[10px] text-amber-200 font-medium truncate">{it.id} {it.name}</span>
+                <button onClick={() => setPeek('')}
+                  className="ml-auto text-[9px] text-amber-300/80 hover:text-amber-200">关闭</button>
+              </div>
+              <p className="text-[9px] text-text-secondary leading-snug line-clamp-3">{it.identity || it.anchor || '（无身份描述）'}</p>
+              <p className="text-[9px] text-text-muted leading-snug line-clamp-3">提示词：{it.prompt || '（空，先跑资产提取或手填）'}</p>
+              <button onClick={() => generateCard(k, it)} disabled={!!genBusy[`${k.kind}:${it.id}`]}
+                className="px-1.5 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-200 border border-amber-500/40 hover:bg-amber-500/30 disabled:opacity-50">
+                {genBusy[`${k.kind}:${it.id}`] ? '生成中…' : '生成资产图'}
+              </button>
+            </div>
+          )
+        })()}
         {total === 0 && <p className="text-[10px] text-amber-400">台账为空 — 下游帧图/视频会被禁止裸生成</p>}
       </div>
 
@@ -3327,7 +3355,9 @@ function useContextActions(_flowProps) {
     canvasStyle: ACTIONS.canvasStyle,
     styleBusy: ACTIONS.styleBusy,
     onDelete: () => ACTIONS.deleteNode(id),
-    onOpenLightbox: (url) => ACTIONS.openLightbox(url || _flowProps.data?.outputs?.url),
+    // 只接受字符串 URL：Thumb/组件可能把事件对象当参数传进来，一律忽略落到节点自身产物
+    onOpenLightbox: (url) => ACTIONS.openLightbox(
+      typeof url === 'string' && url ? url : _flowProps.data?.outputs?.url),
     onNotice: ACTIONS.notice,
     onOpenAssets: ACTIONS.openAssets,
     onPickRoute: (route) => ACTIONS.pickRoute?.(id, route),
