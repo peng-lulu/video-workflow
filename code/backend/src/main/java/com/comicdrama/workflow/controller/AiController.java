@@ -92,8 +92,32 @@ public class AiController {
     }
 
     /** 时长必须锁档的视频引擎：网页滑杆没锁上时会静默出默认时长，必须实测核验 */
+    /**
+     * 视频模型能力表（声明式，不在各处 if 里散落判断）：
+     * maxSeconds = 单次最长；durationMode：
+     *   locked  = 时长可控，声明值与实测误差 >1s 必须拒绝（豆包滑杆可锁）
+     *   approx  = 时长近似，记录 durationPlan 但不拒绝
+     *   fixed   = 模型固定时长（星辰实测固定 ~5.18s），声明值只是期望，产物按实测入库
+     */
+    private static final Map<String, Map<String, Object>> VIDEO_MODEL_CAPS = Map.of(
+            "doubao", Map.of("maxSeconds", 10, "durationMode", "locked"),
+            "qwen", Map.of("maxSeconds", 10, "durationMode", "approx"),
+            "magpie", Map.of("maxSeconds", 5, "durationMode", "fixed"),
+            "xing", Map.of("maxSeconds", 5, "durationMode", "fixed"),
+            "seedance", Map.of("maxSeconds", 10, "durationMode", "approx"));
+
+    /** 该视频模型能力（未知模型按 doubao 保守处理） */
+    public static Map<String, Object> videoModelCaps(String model) {
+        return VIDEO_MODEL_CAPS.getOrDefault(model == null ? "" : model, VIDEO_MODEL_CAPS.get("doubao"));
+    }
+
+    /** 该模型的单次时长上限（前端/节点用它约束输入框） */
+    public static int videoModelMaxSeconds(String model) {
+        return (int) videoModelCaps(model).getOrDefault("maxSeconds", 10);
+    }
+
     private static boolean durationLocked(String model) {
-        return "doubao".equals(model) || "xing".equals(model) || "magpie".equals(model) || "seedance".equals(model);
+        return "locked".equals(videoModelCaps(model).get("durationMode"));
     }
 
     /** 根据 model 参数路由文本生成：doubao→豆包ego，qwen→千问ego，否则 Agnes（限流时自动降级千问） */
