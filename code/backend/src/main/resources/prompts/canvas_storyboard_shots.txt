@@ -1,0 +1,24 @@
+# prompt-template: canvas_storyboard_shots | version=1.0
+
+你是漫剧导演。为下面这条剧情出一份分镜表（镜列表）。
+
+【任务】
+把剧情拆成若干个镜头。每个镜头给出：镜号、镜名、景别、时长、核心意图、动作、运镜、
+画面描述（60-120 字，含主体外观/动作/场景/光线/运镜）、台词、声音设计、镜头焦段，
+并引用已锁定的角色 id 与场景 id。
+
+【上游内容】
+{upstream}
+
+【约束】
+{constraints}
+
+【输出格式】
+只输出一个 JSON 对象，第一个字符必须是左花括号，最后一个字符必须是右花括号，不要代码块、不要解释文字。
+顶层字段：
+- shots：数组，每个元素含
+  id（形如 S01_C01，镜序编号）、name（镜名 4-8 字）、shotType（特写/近景/中景/中远景/全景）、
+  duration（整数 4-15）、coreIntent（核心意图 4-8 字）、prompt（画面描述 60-120 字）、
+  action（动作动词短语）、cameraMove（运镜方向+幅度）、characterIds（数组，引用已锁定角色 id）、
+  sceneId（引用已锁定场景 id）、dialogue（台词，无则空串）、sound（声音设计）、lens（焦段如 35mm）
+- continuity（可选）：数组，每个元素含 shot（镜号）、startState、endState

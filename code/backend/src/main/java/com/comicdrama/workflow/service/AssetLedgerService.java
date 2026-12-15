@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
@@ -34,8 +35,20 @@ public class AssetLedgerService {
     private final ObjectMapper objectMapper;
     private volatile JsonNode styleTokens;
 
-    public AssetLedgerService(ObjectMapper objectMapper) {
+    /** 12-14 标准化：资产提示词正文走模板（canvas_asset_card.txt），代码只提供类型差异参数 */
+    private final com.comicdrama.workflow.canvas.capability.NodePromptBuilder promptBuilder;
+
+    @Autowired
+    public AssetLedgerService(ObjectMapper objectMapper,
+                             com.comicdrama.workflow.canvas.capability.NodePromptBuilder promptBuilder) {
         this.objectMapper = objectMapper;
+        this.promptBuilder = promptBuilder;
+    }
+
+    /** 兼容旧构造（单元测试用）：自建一个带模板服务的构建器 */
+    public AssetLedgerService(ObjectMapper objectMapper) {
+        this(objectMapper, new com.comicdrama.workflow.canvas.capability.NodePromptBuilder(
+                new PromptTemplateService()));
     }
 
     // ==================== 台账规范化 ====================
@@ -305,54 +318,58 @@ public class AssetLedgerService {
     // ==================== 资产提示词（老李模板） ====================
 
     /**
-     * 资产提示词 = 身份锚点 + 外观 + 风格 token + 该类型的图面纪律。
-     * 三类模板分别对齐老李 character-portrait-templates / scene-grid-template / prop-template。
+     * 各资产类型的「版式纪律 + 负向约束」（数据，不是提示词正文）。
+     * 12-14 标准化：正文走模板 canvas_asset_card.txt，这里只提供类型差异参数。
+     */
+    private static final Map<String, String[]> ASSET_LAYOUT = Map.of(
+            AssetExtractor.KIND_CHARACTER, new String[]{
+                    "16:9 横版单张四格纯图板（面部特写 + 无脸正面 / 90°侧面 / 背面全身，全图共 4 格，不设独立大图、不得出现第 5 格），50mm 等效无畸变。"
+                            + "单一面部锚点：全图只允许一张可辨识的脸且必须落在面部特写格；其余三格无脸（无面部细节）、头部完整入画；三格全身完整到鞋（头顶至鞋）。",
+                    "fifth panel, different face, duplicate front view, extra character, text watermark, mosaic, headless"},
+            AssetExtractor.KIND_SCENE, new String[]{
+                    "16:9 五宫格场景拼接图（左 2/3 室内无剖面高角全景 + 右 1/3 纵向四格：正面 / 背面 / 左侧 / 右侧，全图共 5 格，不多不少），50mm 等效无畸变，统一摄影参数。"
+                            + "纯场景无人空镜，禁止人物 / 人影 / 动物入画；固定物方位与数量跨图一致，不得增删移位。",
+                    "person, human silhouette, animal, extra panel, warped perspective, text watermark"},
+            AssetExtractor.KIND_COSTUME, new String[]{
+                    "服化道设定图：16:9 横版四格服装板（正面平铺 + 背面平铺 + 45° 立体穿着态 + 材质细节特写），同一套服装的四格必须是同一件，配饰齐全不遗漏。"
+                            + "无人物、无脸、无手（平铺态与穿着态均用无头人台或空中悬垂）；四格配色/纹样/配饰数量必须一致；不得出现第二套服装。",
+                    "person, face, human hand, second outfit, inconsistent pattern, text watermark"},
+            AssetExtractor.KIND_PROP, new String[]{
+                    "16:9 横版纯净单体静物图，全画幅仅此一件，45° 轻俯或水平平拍居中。"
+                            + "纯中性哑光单色背景；禁止人物、手、肢体、剪影、倒影中的手与手持展示；不拆分四宫格。",
+                    "human hand, person, silhouette, duplicate view, fifth panel, text watermark"});
+
+    private static String assetKindLabel(String kind) {
+        if (AssetExtractor.KIND_CHARACTER.equals(kind)) return "角色";
+        if (AssetExtractor.KIND_SCENE.equals(kind)) return "场景";
+        if (AssetExtractor.KIND_COSTUME.equals(kind)) return "服化道";
+        return "道具";
+    }
+
+    /**
+     * 资产提示词 = 模板 + 参数（身份锚点 / 外观 / 风格 token / 该类型版式纪律）。
+     * 正文不再在代码里拼；改版式只改 ASSET_LAYOUT 或模板文件。
      */
     public String buildAssetPrompt(String kind, Map<String, Object> item, String token) {
         String name = str(item.get("name"));
         String identity = str(item.get("identity")).trim();
         String appearance = str(item.get("appearance")).trim();
         if (identity.isEmpty()) identity = "待补（按剧情补：外观 / 材质 / 锚点）";
-        StringBuilder sb = new StringBuilder();
-        switch (kind) {
-            case AssetExtractor.KIND_CHARACTER -> sb
-                    .append(name).append(" 角色资产板：16:9 横版单张四格纯图板（面部特写 + 无脸正面 / 90°侧面 / 背面全身，")
-                    .append("全图共 4 格，不设独立大图、不得出现第 5 格），50mm 等效无畸变。")
-                    .append("\n【身份锚点】").append(identity)
-                    .append("\n【外观】").append(appearance)
-                    .append("\n【图面纪律】单一面部锚点：全图只允许一张可辨识的脸且必须落在面部特写格；")
-                    .append("其余三格无脸（无面部细节）、头部完整入画；三格全身完整到鞋（头顶至鞋）；")
-                    .append("除图底声纹波形与 ≤8 词英文音色速览标签外零文字。")
-                    .append("\n【风格 token】").append(token)
-                    .append("\n【负向约束】fifth panel, different face, duplicate front view, extra character, text watermark, mosaic, headless");
-            case AssetExtractor.KIND_SCENE -> sb
-                    .append(name).append(" 场景资产图：16:9 五宫格场景拼接图（左 2/3 室内无剖面高角全景 + ")
-                    .append("右 1/3 纵向四格：正面 / 背面 / 左侧 / 右侧，全图共 5 格，不多不少），50mm 等效无畸变，统一摄影参数。")
-                    .append("\n【空间锚点】").append(identity)
-                    .append("\n【外观】").append(appearance)
-                    .append("\n【画面纪律】纯场景无人空镜，禁止人物 / 人影 / 动物入画；固定物方位与数量跨图一致，不得增删移位。")
-                    .append("\n【风格 token】").append(token)
-                    .append("\n【负向约束】person, human silhouette, animal, extra panel, warped perspective, text watermark");
-            case AssetExtractor.KIND_COSTUME -> sb
-                    .append(name).append(" 服化道设定图（左上角标注：").append(name)
-                    .append("）：16:9 横版四格服装板（正面平铺 + 背面平铺 + 45° 立体穿着态 + 材质细节特写），")
-                    .append("同一套服装的四格必须是同一件，配饰齐全不遗漏。")
-                    .append("\n【服化道锚点】").append(identity)
-                    .append("\n【外观】").append(appearance)
-                    .append("\n【画面纪律】无人物、无脸、无手（平铺态与穿着态均用无头人台或空中悬垂）；")
-                    .append("四格配色/纹样/配饰数量必须一致；不得出现第二套服装。")
-                    .append("\n【风格 token】").append(token)
-                    .append("\n【负向约束】person, face, human hand, second outfit, inconsistent pattern, text watermark");
-            default -> sb
-                    .append(name).append(" 道具设定图（左上角标注：").append(name)
-                    .append("）：16:9 横版纯净单体静物图，全画幅仅此一件，45° 轻俯或水平平拍居中。")
-                    .append("\n【身份锚点】").append(identity)
-                    .append("\n【外观】").append(appearance)
-                    .append("\n【画面纪律】纯中性哑光单色背景；禁止人物、手、肢体、剪影、倒影中的手与手持展示；不拆分四宫格。")
-                    .append("\n【风格 token】").append(token)
-                    .append("\n【负向约束】human hand, person, silhouette, duplicate view, fifth panel, text watermark");
-        }
-        return sb.toString();
+        String[] layout = ASSET_LAYOUT.getOrDefault(kind, ASSET_LAYOUT.get(AssetExtractor.KIND_PROP));
+        return promptBuilder.build("canvas_asset_card",
+                "为这个资产生成资产卡图像提示词（会作为下游帧图/视频的参考图锚点）。",
+                name,
+                "【" + assetKindLabel(kind) + "锚点】" + identity
+                        + (appearance.isBlank() ? "" : "\n【外观】" + appearance),
+                "",
+                Map.of(
+                        "asset_kind", assetKindLabel(kind),
+                        "asset_name", name,
+                        "asset_anchor", identity,
+                        "asset_appearance", appearance,
+                        "style", token,
+                        "layout_rules", layout[0],
+                        "negative", layout[1]));
     }
 
     /**

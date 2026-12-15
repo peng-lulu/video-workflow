@@ -1,0 +1,15 @@
+# prompt-template: canvas_frame_render | version=1.0
+
+你要为短片的一个镜头生成画面。
+
+【任务】
+根据下面的镜头内容生成画面，严格遵守【约束】与【台账锁】。
+
+【上游内容】
+{upstream}
+
+【约束】
+{constraints}
+
+【参考图使用情况】
+{ref_wiring}

@@ -224,6 +224,8 @@ public class CanvasGraphService {
     private final SkillRegistry skillRegistry;
     private final SkillRunService skillRunService;
     private final ContinuityService continuity;
+    /** 节点提示词构建器：所有节点的生成提示词都从模板出（12-14 标准化） */
+    private final com.comicdrama.workflow.canvas.capability.NodePromptBuilder promptBuilder;
     /** 节点能力注册表：节点类型的唯一真源（2026-12-14，照 BeefTV capability registry 引入） */
     private final com.comicdrama.workflow.canvas.capability.CapabilityRegistry capabilities =
             com.comicdrama.workflow.canvas.capability.BuiltinCapabilities.registry();
@@ -234,7 +236,8 @@ public class CanvasGraphService {
                               AssetLedgerService assetLedger,
                               SkillRegistry skillRegistry,
                               SkillRunService skillRunService,
-                              ContinuityService continuity) {
+                              ContinuityService continuity,
+                              com.comicdrama.workflow.canvas.capability.NodePromptBuilder promptBuilder) {
         this.objectMapper = objectMapper;
         this.magpieClient = magpieClient;
         this.aiController = aiController;
@@ -243,6 +246,7 @@ public class CanvasGraphService {
         this.skillRegistry = skillRegistry;
         this.skillRunService = skillRunService;
         this.continuity = continuity;
+        this.promptBuilder = promptBuilder;
     }
 
     /** 能力注册表（供 /schema 端点与执行器查表用） */
@@ -882,14 +886,15 @@ public class CanvasGraphService {
         }
 
         boolean hasCast = !castNames.isEmpty() || sc != null;
-        StringBuilder prompt = new StringBuilder(str(shot.get("prompt")));
-        if (hasCast && textLock.length() > 0) prompt.append(" 【台账锁】").append(textLock);
-        if (hasCast && !sheet.isEmpty()) {
-            prompt.append("\n【参考图使用情况】").append(String.join("；", sheet)).append("。");
-        }
-        // 画风锁：canvas 级 style token 追加在最后，帧图/视频与分镜保持同一画风
+        // 12-14 标准化：帧图/视频/板图共用一条生成模板，节点差异只是「上游内容 + 约束」
         String styleText = styleClause(style);
-        if (!styleText.isBlank()) prompt.append("\n").append(styleText);
+        String shotPrompt = str(shot.get("prompt"));
+        String constraints = hasCast && textLock.length() > 0 ? "【台账锁】" + textLock : "";
+        String refWiring = hasCast && !sheet.isEmpty() ? String.join("；", sheet) : "";
+        String prompt = promptBuilder.build("canvas_frame_render",
+                "为这个镜头生成画面。", shotPrompt, constraints, "",
+                Map.of("ref_wiring", refWiring));
+        if (!styleText.isBlank()) prompt = prompt + "\n" + styleText;
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("needCast", !hasCast);
@@ -1292,42 +1297,51 @@ public class CanvasGraphService {
         if (!styleToken.isBlank() && !style.contains(styleToken)) style = style + "；风格 token：" + styleToken;
 
         String director = CanvasPrompts.loadDirectorMethodology();
-        String prompt = CanvasPrompts.buildDirectorPrompt(story, director, targetDuration, maxShots,
-                minShots, aspect, style, data.path("audio").asBoolean(false), chIds, scIds,
-                data.path("brief").asText(""));
 
-        // 12-14 两段式：一次出「台账+长 prompt」的完整 JSON 会被网关输出上限截断
-        //（实测 column 9288 处 Unexpected end-of-input）→ 改为：①短镜纲 ②逐批补长 prompt
-        JsonNode outline = null;
+        // 12-14 标准化：一条模板 + 参数化（不再有「镜纲提示词 / 补写提示词」两套特殊提示词）
+        // 节点差异 = 任务说明 + 上游内容 + 约束 + 输出 schema；分段续写是「预算机制」不是「特判」
+        String task = "把下面这条剧情拆成若干镜头，产出分镜表。\n【导演方法论】\n"
+                + (director.isBlank() ? "一镜一个完整动作；景别要有节奏；慢、小、自然的动作最出效果；禁相邻同姿态复读；先锁角色与场景资产编号再写分镜。" : director);
+        String upstream = "【一句话剧情】\n" + story;
+        String constraints = buildStoryboardConstraints(targetDuration, minShots, maxShots, aspect,
+                style, data.path("audio").asBoolean(false), chIds, scIds, data.path("brief").asText(""));
+        String schema = "顶层字段 shots：数组，每元素含 id/name/shotType/duration/coreIntent/prompt/"
+                + "action/cameraMove/characterIds/sceneId/dialogue/sound/lens；可选 continuity 数组。";
+
+        // 按能力注册表的输出预算分段：一次问不完就分批问，共用同一条模板
+        int perBatch = Math.max(1, (int) (capabilities.require("storyboard").outputBudgetChars() / 2600));
+        JsonNode model = null;
         String lastError = "";
-        String outlinePrompt = CanvasPrompts.buildShotOutlinePrompt(story, minShots, maxShots,
-                targetDuration, aspect, style, chIds, scIds);
-        for (int attempt = 1; attempt <= 2 && outline == null; attempt++) {
-            String p = attempt == 1 ? outlinePrompt
-                    : outlinePrompt + "\n\n【上一次输出无法解析（" + tail(lastError, 160)
-                            + "）】这次只输出一个 JSON 对象，第一个字符必须是 {，最后一个字符必须是 }。";
+        int asked = 0;
+        while (model == null || model.path("shots").size() < minShots) {
+            if (asked++ > 6) break;
+            String p = promptBuilder.build("canvas_storyboard_shots", task, upstream, constraints, schema);
+            if (model != null) {
+                // 续写：把已出的镜头列出来，让模型接着往下写（同一模板，只换上游内容）
+                String done = shotSummary(model.path("shots"));
+                p = promptBuilder.buildBatch("canvas_storyboard_shots", task, done,
+                        "请接着往下写新镜头（镜号接在最后之后），不要重复已有镜头。", constraints, schema);
+            }
             try {
                 String raw = magpieClient.chat(p, magpieClient.getTextModel()).block();
-                outline = CanvasPrompts.parseJsonObject(objectMapper, raw);
+                JsonNode got = CanvasPrompts.parseJsonObject(objectMapper, raw);
+                model = (model == null) ? got : mergeShotArrays(model, got);
             } catch (Exception e) {
-                outline = null;
                 lastError = rootCause(e);
-                log.warn("[canvas-director] 镜纲第 {} 次解析失败: {}", attempt, lastError);
+                log.warn("[canvas-director] 第 {} 轮解析失败: {}", asked, lastError);
+                if (model == null) continue;
             }
+            int have = model.path("shots").size();
+            if (have >= minShots) break;
+            log.warn("[canvas-director] 已出 {} 镜（要求 ≥{}），继续下一轮", have, minShots);
+            if (model != null && model.path("shots").size() >= maxShots) break;
+            // 下一轮要写更多镜：把目标镜数提高
+            constraints = buildStoryboardConstraints(targetDuration, minShots, maxShots, aspect,
+                    style, data.path("audio").asBoolean(false), chIds, scIds, data.path("brief").asText(""))
+                    + "\n- 本轮之前已出 " + model.path("shots").size() + " 镜，还需补足到 " + minShots + " 镜";
         }
-        if (outline == null) throw new IllegalStateException("导演模型未返回可解析镜纲 JSON：" + tail(lastError, 200));
-
-        // 镜数不够 → 续写镜纲（仍走短格式）
-        int got = outline.path("shots").size();
-        if (got < minShots) {
-            log.warn("[canvas-director] 镜纲只出 {} 镜（要求 ≥{}），启动续写轮", got, minShots);
-            outline = fillShots(outline, outlinePrompt, minShots, maxShots, targetDuration);
-        }
-
-        // 第二段：把长 prompt（画面描述 60-120 字）分批补进镜纲
-        JsonNode model = fillShotPrompts(outline, style, aspect);
-        log.info("[canvas-director] 两段式完成：镜纲 {} 镜 → 最终 {} 镜", outline.path("shots").size(),
-                model.path("shots").size());
+        if (model == null) throw new IllegalStateException("导演模型未返回可解析 JSON：" + tail(lastError, 200));
+        log.info("[canvas-director] 完成：{} 镜（目标 {}-{}）", model.path("shots").size(), minShots, maxShots);
 
         Map<String, Object> shotsOut = CanvasPrompts.shotsFromModel(objectMapper, model, characters, scenes,
                 maxShots, minShots, targetDuration);
@@ -1348,6 +1362,56 @@ public class CanvasGraphService {
         return shotsOut;
     }
 
+    /** 分镜节点的约束块（模板参数之一；不含任何分镜专用提示词） */
+    private String buildStoryboardConstraints(int targetDuration, int minShots, int maxShots, String aspect,
+                                             String style, boolean withAudio, List<String> chIds,
+                                             List<String> scIds, String brief) {
+        StringBuilder locked = new StringBuilder();
+        locked.append("- 总时长：").append(targetDuration).append("s（各镜 duration 之和落在 ±15% 内）\n");
+        locked.append("- 画幅：").append(aspect).append("\n");
+        locked.append("- 镜数：").append(minShots).append("-").append(maxShots).append(" 镜（不得少于 ")
+                .append(minShots).append(" 镜）\n");
+        locked.append("- 风格：").append(style).append("\n");
+        locked.append("- 音轨：").append(withAudio ? "有（需要声音设计）" : "无").append("\n");
+        if (chIds != null && !chIds.isEmpty()) {
+            locked.append("- 角色台账已锁定，只能用这些 id：").append(String.join("、", chIds))
+                    .append("（不得新增角色、不得改编号）\n");
+        }
+        if (scIds != null && !scIds.isEmpty()) {
+            locked.append("- 场景台账已锁定，只能用这些 id：").append(String.join("、", scIds))
+                    .append("（不得新增场景、不得改编号）\n");
+        }
+        if (brief != null && !brief.isBlank()) {
+            locked.append("- 本轮补充要求（优先级最高，必须体现）：").append(brief.trim()).append("\n");
+        }
+        return locked.toString();
+    }
+
+    /** 已出镜头的摘要（续写时作为「已完成条目」放进上游内容） */
+    private String shotSummary(JsonNode shots) {
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode s : shots) {
+            sb.append("- ").append(s.path("id").asText("")).append(" ")
+                    .append(s.path("name").asText("")).append("：")
+                    .append(tail(s.path("prompt").asText(""), 60)).append("\n");
+        }
+        return sb.toString();
+    }
+
+    /** 合并两次返回的 shots 数组合并（续写用） */
+    private JsonNode mergeShotArrays(JsonNode base, JsonNode extra) {
+        com.fasterxml.jackson.databind.node.ArrayNode arr =
+                (com.fasterxml.jackson.databind.node.ArrayNode) base.withArray("shots");
+        for (JsonNode s : extra.path("shots")) {
+            boolean dup = false;
+            for (JsonNode b : arr) {
+                if (b.path("id").asText("").equals(s.path("id").asText(""))) { dup = true; break; }
+            }
+            if (!dup) arr.add(s);
+        }
+        return base;
+    }
+
     /** 异常根因链（Reactor 会包一层，message 可能为 null） */
     private String rootCause(Throwable e) {
         StringBuilder sb = new StringBuilder();
@@ -1361,110 +1425,7 @@ public class CanvasGraphService {
             t = t.getCause();
         }
         return sb.toString();
-    }
-
-    /**
-     * 分镜两段式·第二段：给镜纲补长 prompt（画面描述 60-120 字）。
-     * 分批（每批 4 镜）问模型，避免单次输出被网关上限截断。
-     */
-    private JsonNode fillShotPrompts(JsonNode outline, String style, String aspect) {
-        com.fasterxml.jackson.databind.node.ArrayNode shots =
-                (com.fasterxml.jackson.databind.node.ArrayNode) outline.withArray("shots");
-        log.info("[canvas-director] fillShotPrompts 入口：outline 类型={}，镜数={}", outline.getClass().getSimpleName(), shots.size());
-        if (shots.size() == 0) return outline;
-        final int BATCH = 4;
-        for (int start = 0; start < shots.size(); start += BATCH) {
-            int end = Math.min(shots.size(), start + BATCH);
-            StringBuilder ask = new StringBuilder();
-            ask.append("给下面这几个镜头各写一段 60-120 字的中文画面描述（提示词），包含：主体外观、动作、场景、光线、运镜。风格：")
-                    .append(style).append("，画幅 ").append(aspect).append("。\n");
-            for (int i = start; i < end; i++) {
-                JsonNode s = shots.get(i);
-                ask.append("镜号 ").append(s.path("id").asText("")).append("（").append(s.path("name").asText(""))
-                        .append("｜").append(s.path("shotType").asText("")).append("｜动作：")
-                        .append(s.path("action").asText("")).append("｜台词：")
-                        .append(s.path("dialogue").asText("")).append("）\n");
-            }
-            ask.append("\n只输出 JSON 数组，每个元素形如 {\"id\":\"镜号\",\"prompt\":\"60-120字画面描述\"}，")
-                    .append("数组长度必须等于 ").append(end - start).append("，顺序一致，不要输出其它内容。");
-            try {
-                String raw = magpieClient.chat(ask.toString(), magpieClient.getTextModel()).block();
-                JsonNode arr = CanvasPrompts.parseJsonArray(objectMapper, raw);
-                int k = 0;
-                for (JsonNode p : arr) {
-                    if (start + k >= end) break;
-                    String pid = p.path("id").asText("");
-                    String pv = p.path("prompt").asText("");
-                    if (pv.isBlank()) { k++; continue; }
-                    for (int i = start; i < end; i++) {
-                        if (shots.get(i).path("id").asText("").equals(pid)) {
-                            ((ObjectNode) shots.get(i)).put("prompt", pv);
-                            break;
-                        }
-                    }
-                    k++;
-                }
-                log.info("[canvas-director] 已补写第 {}-{} 镜的画面描述", start + 1, end);
-            } catch (Exception e) {
-                log.warn("[canvas-director] 补写画面描述失败（{}-{} 镜）: {}", start + 1, end, rootCause(e));
-            }
-        }
-        return outline;
-    }
-
-    /**
-     * 补足镜数：首轮模型只吐出几镜时，用续写轮把缺的镜头补出来。
-     * 续写轮只要求补 N 镜的精简 JSON（不含 continuity），合并回首轮结果。
-     */
-    private JsonNode fillShots(JsonNode model, String prompt, int minShots, int maxShots, int targetDuration) {
-        ObjectNode merged = (ObjectNode) model.deepCopy();
-        com.fasterxml.jackson.databind.node.ArrayNode shots =
-                (com.fasterxml.jackson.databind.node.ArrayNode) merged.withArray("shots");
-        log.info("[canvas-director] 续写轮开始：已有 {} 镜，目标 ≥{} 镜", shots.size(), minShots);
-        String lastErr = "";
-        for (int round = 1; round <= 4 && shots.size() < minShots; round++) {
-            int need = Math.min(maxShots, minShots + 2) - shots.size();
-            if (need <= 0) break;
-            // 已出的镜头摘要（让续写接得上）
-            StringBuilder done = new StringBuilder();
-            for (JsonNode s : shots) {
-                done.append("- ").append(s.path("id").asText("")).append(" ")
-                        .append(s.path("name").asText("")).append("：")
-                        .append(tail(s.path("prompt").asText(""), 60)).append("\n");
-            }
-            String p = "【续写分镜】上面已经写好的镜头如下：\n" + done
-                    + "\n请接着往下写 " + need + " 个新镜头（镜号接在最后之后），只输出 JSON 数组，"
-                    + "每个元素格式：{\"shotType\":\"特写|近景|中景|中远景|全景\",\"duration\":整数4-15,"
-                    + "\"coreIntent\":\"核心意图4-8字\",\"prompt\":\"画面描述60-120字，含主体/动作/场景/光线/运镜\","
-                    + "\"action\":\"动作动词短语\",\"cameraMove\":\"运镜方向+幅度\","
-                    + "\"characterIds\":[\"CH01\"],\"sceneId\":\"SC01\",\"sound\":\"声音设计\","
-                    + "\"dialogue\":\"台词（无则空串）\",\"lens\":\"如35mm\"}。"
-                    + "\n不要重复已有镜头，不要输出 JSON 对象外的内容，不要写 continuity。";
-            try {
-                String raw = magpieClient.chat(p, magpieClient.getTextModel()).block();
-                JsonNode arr = CanvasPrompts.parseJsonArray(objectMapper, raw);
-                int added = 0;
-                for (JsonNode s : arr) {
-                    if (shots.size() >= maxShots) break;
-                    ObjectNode copy = (ObjectNode) s.deepCopy();
-                    copy.put("id", "S01_C" + String.format("%02d", shots.size() + 1));
-                    shots.add(copy);
-                    added++;
-                }
-                log.info("[canvas-director] 续写第 {} 轮：补 {} 镜，累计 {}", round, added, shots.size());
-                if (added == 0) break;
-            } catch (Exception e) {
-                lastErr = rootCause(e);
-                log.warn("[canvas-director] 续写第 {} 轮失败: {}", round, lastErr);
-            }
-        }
-        if (shots.size() < minShots) {
-            log.warn("[canvas-director] 续写后仍只有 {} 镜（目标 ≥{}）", shots.size(), minShots);
-        }
-        return merged;
-    }
-
-    /** 导演模型输出的人物/场景 → 台账片段（道具由文本提取补） */
+    }    /** 导演模型输出的人物/场景 → 台账片段（道具由文本提取补） */
     private Map<String, Object> modelCast(JsonNode model) {
         List<Map<String, Object>> characters = new ArrayList<>();
         for (JsonNode c : model.path("characters")) {
