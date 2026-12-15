@@ -757,17 +757,30 @@ function CanvasFlow({ canvasId, onNavigate }) {
 
   useEffect(() => () => clearTimeout(saveTimer.current), [])
 
-  /** 载入标准工作流模板（剧情→资产→分镜→帧图→视频→成片）：后端重建后整图覆盖本地 */
+  /** 载入标准工作流模板（剧情→资产→分镜→帧图→视频→成片）：后端重建后整图覆盖本地。
+   *  守卫：画布已有内容时后端返回 409，须用户确认（force=true）才真正重置，防误触覆盖丢数据。 */
   const loadTemplate = useCallback(async () => {
-    try {
-      const res = await axios.post(`/api/canvas-projects/${canvasId}/graph/init`, {}, { timeout: 30000 })
+    const doInit = async (force) => {
+      const res = await axios.post(`/api/canvas-projects/${canvasId}/graph/init${force ? '?force=true' : ''}`, {}, { timeout: 30000 })
       applyGraph(res.data.graph)
       if (res.data.canvas) setCanvas(res.data.canvas)
       setError(null)
       setNotice('已载入标准工作流模板：剧情 → 资产 → 分镜 → 帧图 → 视频 → 成片')
       setTimeout(() => fitView({ padding: 0.18, duration: 300 }), 60)
+    }
+    try {
+      await doInit(false)
     } catch (e) {
-      setError('载入模板失败：' + (e.response?.data?.error || e.message))
+      const msg = e.response?.data?.error || e.message
+      if (e.response?.status === 409) {
+        if (window.confirm('画布已有内容，载入模板将整体覆盖并丢失现状。\n确定要重置为模板吗？（不可撤销，会先留一个快照）')) {
+          try { await doInit(true) } catch (e2) { setError('载入模板失败：' + (e2.response?.data?.error || e2.message)) }
+        } else {
+          setNotice('已取消载入模板（画布现状未改动）')
+        }
+      } else {
+        setError('载入模板失败：' + msg)
+      }
     }
   }, [canvasId, applyGraph, fitView])
 

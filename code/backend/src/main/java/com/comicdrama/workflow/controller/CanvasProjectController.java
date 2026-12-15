@@ -332,19 +332,31 @@ public class CanvasProjectController {
         }).orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    /** 重置为标准工作流模板（剧情→资产→分镜→帧图→视频→成片） */
+    /** 重置为标准工作流模板（剧情→资产→分镜→帧图→视频→成片）。
+     *  守卫：画布已有内容（节点或资产）时必须显式 force=true 才允许覆盖，
+     *  避免「点载入模板」误触整体覆盖丢数据（12-15 事故根因）。确认覆盖前留一个回滚快照。 */
     @PostMapping("/{id}/graph/init")
-    public ResponseEntity<Map<String, Object>> initGraph(@PathVariable Long id) {
+    public ResponseEntity<Map<String, Object>> initGraph(@PathVariable Long id,
+                                                         @RequestParam(name = "force", required = false) Boolean forceParam) {
         return canvasRepository.findById(id).map(canvas -> {
-            Map<String, Object> resp = new LinkedHashMap<>();
             try {
+                ObjectNode cur = graphService.parseGraph(canvas.getClipsData());
+                boolean force = Boolean.TRUE.equals(forceParam);
+                boolean hasCur = cur != null && versionService.hasContent(cur);
+                boolean hasAssets = countCast(canvas.getCastData()) > 0;
+                if (!force && (hasCur || hasAssets)) {
+                    return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.<String, Object>of(
+                            "error", "画布已有内容，载入模板将整体覆盖并丢失现状；确认请带 force=true"));
+                }
+                // 有内容且确认重置：先留回滚快照，再覆盖
+                if (hasCur || hasAssets) versionService.snapshot(canvas.getId(), canvas.getClipsData());
                 ObjectNode g = graphService.standardGraph(Map.of(
                         "characters", List.of(), "scenes", List.of(), "props", List.of()), List.of(), "");
                 canvas.setClipsData(graphService.write(g));
+                canvas.setCastData(emptyCastJson());
+                canvas.setStatus("draft");
                 canvas.setUpdatedAt(LocalDateTime.now());
-                resp.put("canvas", canvasRepository.save(canvas));
-                resp.put("graph", g);
-                return ResponseEntity.ok(resp);
+                return ResponseEntity.ok(Map.of("canvas", canvasRepository.save(canvas), "graph", g));
             } catch (Exception e) {
                 return ResponseEntity.internalServerError().body(Map.<String, Object>of("error", e.getMessage()));
             }
